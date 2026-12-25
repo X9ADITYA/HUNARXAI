@@ -59,6 +59,14 @@ def test_a_late_answer_does_not_count(setup):
     assert client.post(root + "/steps/point-param/answer", headers=student, json={"target": "1:6"}).json() == {"passed": False}
 
 
+def test_a_step_closes_once_a_later_one_has_started(setup):
+    client, _, student, root, _ = setup
+    assert client.post(root + "/steps/point-param/open", headers=student).status_code == 200
+    assert client.post(root + "/steps/point-param/open", headers=student).status_code == 200  # heard again
+    assert client.post(root + "/steps/point-total/open", headers=student).status_code == 200
+    assert client.post(root + "/steps/point-param/open", headers=student).status_code == 409
+
+
 def test_recording_is_joined_in_order_and_only_the_owner_may_write(setup):
     client, _, student, root, folder = setup
     for seq, piece in ((1, b"two"), (0, b"one"), (1, b"two")):

@@ -39,7 +39,7 @@ export function TimerBall({ phase, left, total, paused, talk }) {
         {open ? (
           <>
             <b key={left} className="timer-number">{left}</b>
-            {paused && <small>{talk === 'answering' ? 'answering' : 'paused'}</small>}
+            {paused && <small>{talk === 'answering' ? 'answering' : talk === 'recording' ? 'listening' : 'paused'}</small>}
           </>
         ) : phase === 'speaking' ? (
           <>
@@ -52,7 +52,7 @@ export function TimerBall({ phase, left, total, paused, talk }) {
   );
 }
 
-export function Wave() {
+function Wave() {
   return <span className="wave" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ animationDelay: `${i * 0.12}s` }} />)}</span>;
 }
 
@@ -72,7 +72,7 @@ const Bar = ({ x, y, w, className = '' }) => <rect x={x} y={y} width={w} height=
 export function ActionDemo({ kind, lang }) {
   const typing = kind !== 'word' && kind !== 'line';
   return (
-    <figure className="flex items-center gap-4">
+    <figure className="flex flex-col gap-1">
       <svg viewBox="0 0 260 104" className={`demo demo-${kind}`} role="img" aria-label={CAPTIONS[kind].en}>
         <rect width="260" height="104" rx="12" className="demo-card" />
         <rect x="10" y="58" width="240" height="18" rx="6" className="demo-row" />
@@ -92,7 +92,7 @@ export function ActionDemo({ kind, lang }) {
           <path d="M0 0 L0 17 L4.5 13 L7.5 19.5 L10.5 18 L7.5 11.8 L13 11.5 Z" />
         </g>
       </svg>
-      <figcaption className="max-w-40 text-sm font-bold opacity-80">{CAPTIONS[kind][lang]}</figcaption>
+      <figcaption className="text-center text-sm font-bold opacity-80">{CAPTIONS[kind][lang]}</figcaption>
     </figure>
   );
 }

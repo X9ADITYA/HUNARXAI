@@ -22,6 +22,7 @@ describe('answers that give the test away', () => {
     'An argument is a value that a function is given to work with.',
     "I can't tell you that, finding it is part of the test. I can explain what the question means.",
     'Place your mouse where the argument is.',
+    'Put your mouse over an argument inside the function.',
     'यह मैं नहीं बता सकती, इसे ढूँढना टेस्ट का हिस्सा है।',
   ])('allows: %s', (answer) => expect(givesAway(answer, point)).toBe(false));
   it('allows words the instruction already uses', () => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Wave } from './StepVisuals';
 
 const GROUP = 5; // words on screen at once
 const WORDS_PER_SECOND = 4;
@@ -8,7 +7,7 @@ const WORDS_PER_SECOND = 4;
  * Like subtitles in a video: a few words at a time, gone once they are spoken.
  * `share` says how much of the sentence has been heard; without it, words appear at reading speed.
  */
-export default function Subtitles({ line, share, hearing, onEnd }) {
+export default function Subtitles({ line, share, onEnd }) {
   const [count, setCount] = useState(0); // words shown so far
   const latest = useRef({});
   const words = line ? line.text.split(/\s+/).filter(Boolean) : [];
@@ -43,7 +42,7 @@ export default function Subtitles({ line, share, hearing, onEnd }) {
         <p className={line.who === 'student' ? 'from-student' : 'from-helper'}>
           {words.slice(start, shown).map((word, i) => <span key={start + i}>{word} </span>)}
         </p>
-      ) : hearing ? <Wave /> : null}
+      ) : null}
     </div>
   );
 }

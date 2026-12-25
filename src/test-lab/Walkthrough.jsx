@@ -9,16 +9,14 @@ import { preload, speak, stopSpeaking } from './voice';
 const HOLD_MS = 600;
 const RESULT_MS = 1500; // how long "Done" stays
 const NEXT_MS = 1400; // then the number of the next step
-const MAX_QUESTIONS = 8;
-// The timer never stays paused longer than this: waiting for an answer, then during one.
-const WAIT_MS = 8000;
+const MAX_DOUBTS = 3; // for each step
+// The timer is paused while a doubt is asked, but never longer than this at each stage.
+const ASK_MS = 30000; // then it is sent by itself
+const WAIT_MS = 15000;
 const ANSWER_MS = 45000;
-// After an answer: a moment to ask more, then at least this long to do the step.
-const FOLLOW_UP_MS = 2500;
+const AFTER_MS = 800;
+// After an answer there is at least this long to do the step.
 const FRESH_SECONDS = 10;
-// A sound alone holds the timer briefly, until the words arrive.
-const SOUND_MS = 2500;
-const MAX_SOUND_MS = 10000;
 const MAX_RECONNECTS = 3;
 
 /** Every word and line can be pointed at; only the server knows which one counts. */
@@ -34,16 +32,18 @@ function CodeView({ code }) {
 
 export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const steps = api.steps;
-  const [index, setIndex] = useState(0);
-  const [asked, setAsked] = useState(0); // repeats used on this step
+  // A redrawn page goes on from where the student was.
+  const from = useRef(api.progress).current;
+  const [index, setIndex] = useState(() => Math.min(from.index + (from.results[from.index] ? 1 : 0), steps.length - 1));
+  const [asked, setAsked] = useState(from.asked); // repeats used on this step
   const [phase, setPhase] = useState('next'); // next | speaking | open | done | missed
-  const [results, setResults] = useState(() => steps.map(() => null));
+  const [results, setResults] = useState(from.results);
   const [noAudio, setNoAudio] = useState(false); // the one case where the question is written out
   const [left, setLeft] = useState(0);
-  const [code, setCode] = useState(api.code);
+  const [code, setCode] = useState(from.code);
   const [problem, setProblem] = useState('');
-  const codeRef = useRef(api.code);
-  const goodCode = useRef(api.code); // the last code the server accepted
+  const codeRef = useRef(from.code);
+  const goodCode = useRef(from.code); // the last code the server accepted
   const pausedTotal = useRef(0);
   const pending = useRef(null); // the answer being checked
   const openedAt = useRef(0);
@@ -55,10 +55,13 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   // Voice help: connecting | on | again (reconnecting) | off (only the Repeat button is left).
   const [voice, setVoice] = useState(stream ? 'connecting' : 'off');
   const [paused, setPaused] = useState(false);
-  const [questions, setQuestions] = useState(0);
+  const [questions, setQuestions] = useState(from.results[from.index] ? 0 : from.questions); // doubts asked on this step
   const [line, setLine] = useState(null); // the subtitle: { id, who, text, timed }
   const lineDone = useRef(true); // the next words start a new subtitle
-  const [talk, setTalk] = useState(''); // '' | hearing | answering
+  const [talk, setTalk] = useState(''); // '' | recording | thinking | answering
+  const [level, setLevel] = useState(0); // of the microphone, while recording
+  const [notice, setNotice] = useState('');
+  const editor = useRef(null);
   const reconnects = useRef(0);
   const assistant = useRef(null);
   const pausedAt = useRef(0);
@@ -66,10 +69,9 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const studentLang = useRef(lang); // what they spoke last
   const refusing = useRef(false); // the recorded refusal is playing
   const answered = useRef(false); // got an answer since the timer last ran
-  const soundSince = useRef(0);
   const resumeTimer = useRef(null);
   const handlers = useRef({});
-  const usingAssistant = voice === 'on' && questions < MAX_QUESTIONS;
+  const usingAssistant = voice === 'on' && questions < MAX_DOUBTS;
   const ready = voice !== 'connecting'; // the first instruction waits for voice help
 
   const elapsed = () => ((pausedAt.current || performance.now()) - openedAt.current) / 1000;
@@ -83,7 +85,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     pausedTotal.current += performance.now() - pausedAt.current;
     pausedAt.current = 0;
     setPaused(false);
-    soundSince.current = 0;
+    editor.current?.focus();
     if (!answered.current) return;
     // Nobody should hear an explanation and then have one second left.
     answered.current = false;
@@ -94,14 +96,14 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     }
   };
 
-  const pause = (limit) => {
+  const pause = (limit, then = resume) => {
     if (phase !== 'open') return;
     if (!pausedAt.current) {
       pausedAt.current = performance.now();
       setPaused(true);
     }
     clearTimeout(resumeTimer.current);
-    resumeTimer.current = setTimeout(resume, limit);
+    resumeTimer.current = setTimeout(then, limit);
   };
 
   const finish = (passed) => {
@@ -140,26 +142,44 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     setLine((old) => ({ id: !old || fresh || old.who !== who ? performance.now() : old.id, who, text, timed }));
   };
 
+  const hi = lang === 'hi';
+  // The student loses no time when the helper fails.
+  const noAnswer = () => {
+    answered.current = true;
+    assistant.current?.stopTalking();
+    setLine(null);
+    lineDone.current = true;
+    setNotice(hi ? 'जवाब नहीं आया। फिर से पूछिए।' : 'No answer came. Please ask again.');
+    resume();
+  };
+  const sendDoubt = () => {
+    assistant.current?.sendQuestion();
+    setTalk('thinking');
+    pause(WAIT_MS, noAnswer);
+  };
+  const askDoubt = () => {
+    if (phase !== 'open' || !usingAssistant) return;
+    if (refusing.current) stopSpeaking();
+    answering.current = false;
+    setNotice('');
+    setLine(null);
+    setLevel(0);
+    lineDone.current = true;
+    assistant.current.startQuestion(step.prompt[lang]);
+    setTalk('recording');
+    log.add('doubt_started', { step: step.id });
+    pause(ASK_MS, sendDoubt);
+  };
+
   // Read through a ref, so the voice session always sees the current step.
   handlers.current = {
-    onSound: () => {
-      if (answering.current || phase !== 'open') return;
-      // Words already heard, or an answer just given, hold the timer for longer than this.
-      if (pausedAt.current && !soundSince.current) return;
-      soundSince.current ||= performance.now();
-      if (performance.now() - soundSince.current < MAX_SOUND_MS) {
-        setTalk('hearing');
-        pause(SOUND_MS);
-      }
-    },
+    onLevel: setLevel,
     onHeard: (text) => {
       subtitle('student', text, true);
       studentLang.current = spokenLang(text);
-      soundSince.current = 0;
-      if (!answering.current) pause(WAIT_MS);
     },
     onAnswering: () => {
-      if (answering.current || phase !== 'open') return;
+      if (answering.current || phase !== 'open' || !pausedAt.current) return;
       answering.current = true;
       answered.current = true;
       setTalk('answering');
@@ -169,13 +189,11 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     },
     onQuiet: () => {
       if (refusing.current) return;
-      const wasAnswering = answering.current;
+      if (!answering.current) return;
       answering.current = false;
-      setTalk('');
       // The answer has been heard to its end; a timed line removes itself.
       setLine((old) => (old && !old.timed ? null : old));
-      if (wasAnswering) pause(FOLLOW_UP_MS);
-      else resume();
+      pause(AFTER_MS);
     },
     onSaying: (text) => subtitle('assistant', text, false),
     onBlocked: (text) => {
@@ -187,6 +205,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       // Said aloud in the same voice, with the timer still paused.
       refusing.current = true;
       setTalk('answering');
+      answering.current = true;
+      answered.current = true;
       pause(ANSWER_MS);
       speak(refusal, studentLang.current).then(() => {
         refusing.current = false;
@@ -201,7 +221,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     context: () => ({ instruction: step.prompt[lang], secondsPerStep: step.seconds }),
     onClosed: (reason) => {
       log.add('voice_closed', { step: step.id, reason });
-      resume();
+      if (pausedAt.current && !refusing.current) noAnswer();
       assistant.current?.close();
       assistant.current = null;
       setVoice(reconnects.current++ < MAX_RECONNECTS ? 'again' : 'off');
@@ -213,7 +233,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     if (!stream || !connecting) return undefined;
     let active = true;
     let mine = null;
-    const names = ['onSound', 'onHeard', 'onAnswering', 'onQuiet', 'onTranscript', 'onSaying', 'onBlocked', 'context', 'onClosed'];
+    const names = ['onLevel', 'onHeard', 'onAnswering', 'onQuiet', 'onTranscript', 'onSaying', 'onBlocked', 'context', 'onClosed'];
     const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
     // Each new token is for the next model, in case one is out of free allowance.
     const connect = () => connectAssistant(stream, api.voiceToken, events);
@@ -250,22 +270,20 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     return () => clearTimeout(timer);
   }, [connecting]);
 
-  // Not on every render: telling it anything during an answer would cut the answer off.
+  // Leaving the step ends any doubt about it.
   useEffect(() => {
-    if (phase === 'open' && voice === 'on') assistant.current?.setInstruction(step.prompt[lang]);
-  }, [phase, voice]);
+    if (phase === 'open') return;
+    assistant.current?.stopTalking();
+    if (refusing.current) stopSpeaking();
+    setLine(null);
+    setNotice('');
+    lineDone.current = true;
+    resume();
+  }, [phase]);
 
-  // The microphone reaches the assistant while the answer window is open, plus what was said just before.
   useEffect(() => {
-    assistant.current?.setListening(phase === 'open' && questions < MAX_QUESTIONS);
-    if (phase !== 'open') {
-      assistant.current?.stopTalking();
-      if (refusing.current) stopSpeaking();
-      setLine(null);
-      lineDone.current = true;
-      resume();
-    }
-  }, [phase, voice, questions]);
+    api.progress = { index, asked, questions, code: goodCode.current, results };
+  }, [index, asked, questions, results]);
 
   // Say the instruction, then open the answer window.
   useEffect(() => {
@@ -309,12 +327,12 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     return () => clearInterval(timer);
   }, [phase, index, asked]);
 
-  // The pointer may already be resting on a word when the window opens.
+  // The pointer may already be resting on a word when the window opens, or when a doubt ends.
   useEffect(() => {
-    if (phase !== 'open' || step.kind !== 'point' || !hovered.current) return undefined;
+    if (phase !== 'open' || paused || step.kind !== 'point' || !hovered.current) return undefined;
     const timer = setTimeout(() => submit({ target: hovered.current }), HOLD_MS);
     return () => clearTimeout(timer);
-  }, [phase, index, asked]);
+  }, [phase, index, asked, paused]);
 
   // An edit is checked once typing has paused.
   useEffect(() => {
@@ -340,6 +358,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       setCode(goodCode.current);
       setIndex(index + 1);
       setAsked(0);
+      setQuestions(0);
       setPhase('next');
     }, RESULT_MS);
     return () => clearTimeout(timer);
@@ -349,7 +368,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     if (pos === hovered.current) return;
     hovered.current = pos;
     clearTimeout(hold.current);
-    if (!pos || phase !== 'open' || step.kind !== 'point') return;
+    // Nothing counts while the timer is paused for a doubt.
+    if (!pos || phase !== 'open' || pausedAt.current || step.kind !== 'point') return;
     hold.current = setTimeout(() => submit({ target: pos }), HOLD_MS);
   };
 
@@ -383,7 +403,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
             spellCheck={false}
             autoFocus
             aria-label="Code editor"
-            readOnly={phase !== 'open' && phase !== 'speaking'}
+            ref={editor}
+            readOnly={paused || (phase !== 'open' && phase !== 'speaking')}
             onChange={(e) => {
               codeRef.current = e.target.value;
               setCode(e.target.value);
@@ -402,26 +423,44 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
             <CodeView code={api.code} />
           </pre>
         )}
+        {paused && <div className="doubt-cover" />}
         <StepMoment phase={phase} index={index} total={steps.length} lang={lang} />
       </div>
       <Subtitles
         line={line}
         share={line && !line.timed ? () => assistant.current?.spokenShare() ?? 1 : null}
-        hearing={talk === 'hearing'}
         onEnd={() => setLine(null)}
       />
+      {notice && <p role="alert" className="text-center text-sm font-bold text-[#D94618]">{notice}</p>}
       {noAudio && <p role="alert" className="text-lg font-bold">{step.prompt[lang]}</p>}
       {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}
       {(phase === 'speaking' || phase === 'open') && (
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="grid items-center justify-items-center gap-4 sm:grid-cols-[auto_1fr_auto]">
           <ActionDemo key={index} kind={demoFor(step)} lang={lang} />
-          {step.cue && <span className="cue">{step.cue}</span>}
+          <div className="flex flex-col items-center justify-center gap-2">
+            {talk === 'recording' ? (
+              <>
+                <span className="level" role="img" aria-label={hi ? 'माइक सुन रहा है' : 'The microphone is hearing you'}>
+                  {[0.15, 0.35, 0.55, 0.75, 0.95].map((mark, i) => <i key={mark} style={{ transform: `scaleY(${Math.max(0.15, Math.min(1, level * (1.5 - Math.abs(i - 2) * 0.3)))})` }} />)}
+                </span>
+                <button type="button" onClick={sendDoubt} className="ask-button is-recording">{hi ? 'भेजिए' : 'Send'} ➤</button>
+                <span className="text-sm font-bold">{hi ? 'बोलिए, फिर भेजिए दबाइए' : 'Speak, then press Send'}</span>
+              </>
+            ) : talk === 'thinking' ? (
+              <span role="status" className="font-bold text-[#2554E8]">{hi ? 'सोच रही हूँ…' : 'Thinking…'}</span>
+            ) : (
+              <button type="button" onClick={askDoubt} disabled={phase !== 'open' || !usingAssistant} className="ask-button">
+                🎤 {talk === 'answering' ? (hi ? 'रोककर फिर पूछिए' : 'Stop and ask again') : (hi ? 'सवाल पूछिए' : 'Ask a doubt')} ({MAX_DOUBTS - questions})
+              </button>
+            )}
+          </div>
+          {step.cue ? <span className="cue">{step.cue}</span> : <span />}
         </div>
       )}
       <p className="text-center text-sm opacity-70">
         {connecting && (voice === 'again' ? 'Voice help dropped. Reconnecting…' : 'Connecting voice help…')}
-        {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
-        {!usingAssistant && !connecting && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
+        {usingAssistant && (hi ? 'सवाल पूछते समय टाइमर रुका रहता है।' : 'The timer is paused while you ask.')}
+        {!usingAssistant && !connecting && `${voice === 'on' ? 'No doubts left for this question.' : 'Voice help is off.'} Use the button to hear it again.`}
       </p>
     </div>
   );
