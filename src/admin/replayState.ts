@@ -1,11 +1,11 @@
 // Turns the log of a live code test into what was on screen at any moment. Needs no browser.
-import type { Text } from '../test-lab/steps';
+import type { Picture, Text } from '../test-lab/steps';
 
 export type ReplayEvent = {
   t: number; type: string; step?: string; x?: number; y?: number; line?: number; col?: number;
   target?: string; passed?: boolean; auto?: boolean; code?: string; seconds?: number; text?: string; who?: string;
 };
-export type Replay = { code: string; steps: { id: string; kind: string; prompt: Text }[]; events: ReplayEvent[] };
+export type Replay = { code: string; steps: { id: string; kind: string; prompt: Text; visual?: Picture; heard?: string | null }[]; events: ReplayEvent[] };
 /** `result` is null while the student has only selected it and not submitted. */
 export type Mark = { start: number; end: number; result: 'right' | 'wrong' | null };
 
@@ -73,11 +73,12 @@ const NAMES: Record<string, (e: ReplayEvent, step: number) => string> = {
   voice: (e) => `${e.who === 'student' ? 'Student' : 'Helper'} said: “${e.text ?? ''}”`,
   paste_blocked: () => 'Tried to paste',
   tab_hidden: (e) => `Left the tab${after(e.seconds)}`,
+  looked_away: (e) => `Looked away from the screen${after(e.seconds)}`,
   no_face: (e) => `No face seen${after(e.seconds)}`,
   multiple_faces: (e) => `More than one face${after(e.seconds)}`,
 };
-const WARNINGS = ['paste_blocked', 'tab_hidden', 'no_face', 'multiple_faces'];
-const LOGGED_AFTER = ['tab_hidden', 'no_face', 'multiple_faces']; // written when it was over
+const WARNINGS = ['looked_away', 'paste_blocked', 'tab_hidden', 'no_face', 'multiple_faces'];
+const LOGGED_AFTER = ['looked_away', 'tab_hidden', 'no_face', 'multiple_faces']; // written when it was over
 
 /** What is worth jumping to, in order. */
 export function momentsOf({ events, steps }: Replay): { ms: number; text: string; warning: boolean }[] {

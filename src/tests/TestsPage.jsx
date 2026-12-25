@@ -1,7 +1,8 @@
 // Every test under its skill, and the student's own results.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Code2, Users } from 'lucide-react';
+import { Mic, Code2, Users } from 'lucide-react';
+import { isOral } from '../test-lab/steps';
 import LiveReplay from '../admin/LiveReplay';
 import FilterChips from '../components/FilterChips';
 import { Badge, RolePage, card, primary, secondary, testName, useAction } from '../hiring/common';
@@ -33,8 +34,8 @@ function cardsOf(group, results) {
     }));
   }
   return group.tests.map((test) => ({
-    id: test.id, badge: test.badge?.id ?? test.badge ?? test.id, Icon: Code2, kind: 'Live code test', title: test.title.en,
-    facts: [`Level ${test.level}`, `${test.minutes ?? 5} minutes`, `${test.steps ?? 4} steps`],
+    id: test.id, badge: test.badge?.id ?? test.badge ?? test.id, Icon: isOral(test.id) ? Mic : Code2, kind: isOral(test.id) ? 'Oral test' : 'Live code test', title: test.title.en,
+    facts: [`Level ${test.level}`, `${test.minutes ?? 5} minutes`, `${test.steps ?? 4} ${isOral(test.id) ? 'questions' : 'steps'}`],
     about: test.about?.en ?? 'Listen, then select or type in the code before the timer ends.',
     link: testLink(test.id),
     ...liveStanding(results.liveTests, test.id),

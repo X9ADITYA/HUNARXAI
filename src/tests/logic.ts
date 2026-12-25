@@ -54,6 +54,7 @@ const SKILLS: Record<string, { title: Text; about: Text }> = {
   python: { title: same('Python'), about: { en: 'Read and change functions.', hi: 'फ़ंक्शन पढ़िए और बदलिए।' } },
   sql: { title: same('SQL'), about: { en: 'Filter, sort and group data.', hi: 'डेटा फ़िल्टर, सॉर्ट और ग्रुप कीजिए।' } },
   javascript: { title: same('JavaScript'), about: { en: 'Read code that runs in web pages.', hi: 'वेब पेज में चलने वाला कोड पढ़िए।' } },
+  datastructures: { title: { en: 'Data structures', hi: 'डेटा स्ट्रक्चर' }, about: { en: 'Oral tests: look, listen and answer aloud.', hi: 'ओरल टेस्ट: देखिए, सुनिए और बोलकर जवाब दीजिए।' } },
 };
 export const TEACHING = {
   id: 'teaching', title: { en: 'Communication and teaching', hi: 'बातचीत और पढ़ाना' },

@@ -9,12 +9,18 @@ import random
 import re
 import sqlite3
 
+import oral
+
 PASS_MARK = 3  # of the four actions
 
-SKILLS = {"python": "Python", "sql": "SQL", "javascript": "JavaScript"}
-SKILLS_HI = {"python": "पाइथन", "sql": "SQL", "javascript": "जावास्क्रिप्ट"}
+SKILLS = {"python": "Python", "sql": "SQL", "javascript": "JavaScript", "datastructures": "Data structures"}
+SKILLS_HI = {"python": "पाइथन", "sql": "SQL", "javascript": "जावास्क्रिप्ट", "datastructures": "डेटा स्ट्रक्चर"}
 MINUTES = 5
 ABOUT = {
+    "oral-1": {"en": "Look at a linked list, listen, and answer aloud. The AI asks a cross question after each answer.",
+               "hi": "Linked list देखिए, सुनिए और बोलकर जवाब दीजिए। हर जवाब के बाद AI एक और सवाल पूछता है।"},
+    "oral-2": {"en": "Look at a stack, a queue and a tree, listen, and answer aloud, with cross questions.",
+               "hi": "Stack, queue और tree देखिए, सुनिए और बोलकर जवाब दीजिए। साथ में और सवाल भी।"},
     "python-1": {"en": "Read a Python function, find its parts and change its arguments.",
                  "hi": "Python का फ़ंक्शन पढ़िए, उसके हिस्से पहचानिए और आर्ग्युमेंट बदलिए।"},
     "python-2": {"en": "Follow a condition in Python and change what the function returns.",
@@ -246,6 +252,8 @@ TESTS = {
     "sql-2": ("sql", 2, {"en": "SQL: grouping rows", "hi": "SQL: डेटा ग्रुप करना"}, _sql_2),
     "javascript-1": ("javascript", 1, {"en": "JavaScript: loops and conditions", "hi": "JavaScript: लूप और कंडीशन"}, _javascript_1),
     "javascript-2": ("javascript", 2, {"en": "JavaScript: data from a server", "hi": "JavaScript: सर्वर से डेटा"}, _javascript_2),
+    "oral-1": ("datastructures", 1, {"en": "Oral test: linked lists", "hi": "ओरल टेस्ट: लिंक्ड लिस्ट"}, lambda _: oral.make(oral.LINKED_LISTS)),
+    "oral-2": ("datastructures", 2, {"en": "Oral test: stack, queue and tree", "hi": "ओरल टेस्ट: स्टैक, क्यू और ट्री"}, lambda _: oral.make(oral.STACKS_AND_TREES)),
 }
 
 
@@ -346,7 +354,7 @@ def _check_sql(expected: dict, code: str) -> bool:
 
 def check(private: dict, step_id: str, answer: dict) -> bool:
     expected = private.get(step_id)
-    if expected is None:
+    if expected is None or "oral" in expected:  # spoken answers go to oral.answer
         return False
     if "targets" in expected:
         target = str(answer.get("target", ""))

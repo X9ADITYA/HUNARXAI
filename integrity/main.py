@@ -12,6 +12,7 @@ import hearing
 import judge0
 import live
 import livetest
+import oral
 import peer
 import review
 import runner
@@ -179,6 +180,18 @@ def live_hear(request: HearRequest):
 @app.post("/integrity/live/suggest", dependencies=[Depends(require_key)])
 def live_suggest(request: SuggestRequest):
     return review.suggest(request.title, request.description, livetest.catalog())
+
+
+class OralRequest(BaseModel):
+    step: dict
+    private: dict
+    audio: str
+    lang: str = "en"
+
+
+@app.post("/integrity/live/oral", dependencies=[Depends(require_key)])
+def live_oral(request: OralRequest):
+    return oral.answer(request.step, request.private, request.audio, request.lang)
 
 
 @app.post("/integrity/live/check", dependencies=[Depends(require_key)])

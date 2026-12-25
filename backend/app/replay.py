@@ -6,7 +6,7 @@ from app.models import LiveTest
 
 # What the replay uses from a student's log. The student's browser wrote it, so every value is checked.
 _STEP_EVENTS = {"select", "pick", "typed", "step_spoken", "step_open", "step_done", "step_missed", "repeat", "doubt_started", "question_answered", "voice"}
-_REPLAYED = _STEP_EVENTS | {"pointer", "tab_hidden", "no_face", "multiple_faces", "paste_blocked", "camera_on", "camera_off"}
+_REPLAYED = _STEP_EVENTS | {"looked_away", "pointer", "tab_hidden", "no_face", "multiple_faces", "paste_blocked", "camera_on", "camera_off"}
 _NUMBERS = {"x": (0, 1), "y": (0, 1), "line": (-1, 1000), "col": (-1, 1000), "seconds": (0, 36_000), "length": (0, 1_000_000)}
 _TEXTS = {"code": 5000, "text": 500, "target": 20, "who": 20}
 
@@ -42,6 +42,9 @@ def _replay_event(entry: Any, step_ids: set[str]) -> dict[str, Any] | None:
 def replay_of(test: LiveTest) -> dict[str, Any]:
     """The mouse, the answers and the typing, in the order they happened. Never the right answers."""
     steps = [{"id": s["id"], "kind": s["kind"], "prompt": s["prompt"]} for s in test.public["steps"]]
+    for step, shown in zip(steps, test.public["steps"]):
+        if shown["kind"] == "oral":
+            step |= {"visual": shown["visual"], "heard": test.steps.get(step["id"], {}).get("heard")}
     ids = {s["id"] for s in steps}
     events = [clean for entry in test.events or [] if (clean := _replay_event(entry, ids))]
     return {"code": test.public["code"], "steps": steps, "events": sorted(events, key=lambda e: e["t"])}

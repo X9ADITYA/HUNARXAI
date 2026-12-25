@@ -32,6 +32,8 @@ MAX_CHUNKS = 720  # one hour of five-second pieces
 MAX_RECORDING_BYTES = 100 * 1024 * 1024
 MAX_VOICE_TOKENS = 6
 MAX_HEARS = 12  # sentences written down for the microphone check
+MAX_ORAL_BYTES = 950_000  # 25 seconds and a little more
+ORAL_GRACE_SECONDS = 300  # a sent answer cannot grow; this is only for sending it again on a bad network
 MAX_SENTENCE_BYTES = 500_000  # about fifteen seconds
 
 TestId = Annotated[str, PathParameter(pattern=r"^live_[0-9a-f]{32}$")]
@@ -166,6 +168,8 @@ def answer_step(
 ):
     test = _owned(db, live_test_id, user, lock=False)
     step = _public_step(test, step_id)
+    if step["kind"] == "oral":
+        return api_error("VALIDATION", "This step is answered by voice.")
     if step["kind"] == "point" and not payload.target:
         return api_error("VALIDATION", "Choose a place in the code.")
     state = test.steps.get(step_id)
@@ -199,6 +203,43 @@ def answer_step(
         test.steps = {**test.steps, step_id: state}
         db.commit()
     return {"passed": passed}
+
+
+@router.post("/{live_test_id}/steps/{step_id}/speak")
+def speak_step(
+    live_test_id: TestId,
+    step_id: StepId,
+    data: Annotated[bytes, Body(media_type="audio/wav")] = b"",
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """One spoken answer. The first one counts. Its sound is only kept in the recording of the whole test."""
+    test = _owned(db, live_test_id, user, lock=False)
+    step = _public_step(test, step_id)
+    if step["kind"] != "oral" or len(data) > MAX_ORAL_BYTES:
+        return api_error("VALIDATION", "This is not a short spoken answer.")
+    state = test.steps.get(step_id)
+    if state is None:
+        return api_error("WRONG_STATE", "Start the step first.")
+    if state.get("answered"):
+        return {"passed": state["passed"], "heard": state["heard"]}
+    elapsed = (utc_now() - _parse(state["openedAt"])).total_seconds()
+    if elapsed > step["seconds"] + ORAL_GRACE_SECONDS:
+        return {"passed": False, "heard": ""}
+    try:
+        reply = integrity_post_sync("/integrity/live/oral", {
+            "step": step, "private": {step_id: test.private[step_id]}, "audio": base64.b64encode(data).decode(), "lang": test.lang,
+        }, timeout=60)
+        passed, heard = reply["passed"] is True, str(reply["heard"])
+    except (IntegrityUnavailable, KeyError):
+        return api_error("RUNNER_BUSY", "The answer could not be checked yet. Try again.")
+    _lock(db, test)
+    state = test.steps[step_id]
+    if not state.get("answered"):
+        state = {**state, "answered": True, "passed": passed, "heard": heard, "seconds": round(min(elapsed, step["seconds"]), 1)}
+        test.steps = {**test.steps, step_id: state}
+        db.commit()
+    return {"passed": state["passed"], "heard": state["heard"]}
 
 
 def _parse(value: str):

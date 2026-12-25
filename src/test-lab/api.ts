@@ -49,10 +49,14 @@ export async function startLiveTest(lang: Lang, testId = 'python-1') {
   return {
     ...test,
     /** Where the student is. Kept here so a redrawn page goes on from the same step, never back to the first. */
-    progress: { index: 0, asked: 0, questions: 0, code: test.code, results: test.steps.map(() => null as string | null) },
+    progress: { index: 0, asked: 0, questions: 0, code: test.code, results: test.steps.map(() => null as string | null), heard: {} as Record<string, string> },
     open: (stepId: string) => retry(() => post(`${root}/steps/${stepId}/open`), 2),
     answer: async (stepId: string, body: { target?: string; code?: string; pausedSeconds: number }): Promise<boolean> =>
       (await retry(() => post(`${root}/steps/${stepId}/answer`, body), 2, 500)).passed,
+    speak: (stepId: string, wav: Blob): Promise<{ passed: boolean; heard: string }> =>
+      retry(() => send(`${root}/steps/${stepId}/speak`, {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(65_000),
+      }), 3, 2000),
     events: (events: LogEntry[]) => retry(() => post(`${root}/events`, { events })),
     upload: (seq: number, piece: Blob) =>
       retry(() => send(`${root}/recording/${seq}`, {

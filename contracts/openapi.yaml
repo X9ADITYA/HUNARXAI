@@ -413,7 +413,7 @@ paths:
                           type: string
                         kind:
                           type: string
-                          enum: [point, edit]
+                          enum: [point, edit, oral]
                         prompt:
                           type: object
                           additionalProperties:
@@ -653,7 +653,7 @@ paths:
                           type: string
                         kind:
                           type: string
-                          enum: [point, edit]
+                          enum: [point, edit, oral]
                         prompt:
                           type: object
                           additionalProperties:
@@ -1893,6 +1893,33 @@ paths:
                 properties:
                   passed:
                     type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/speak:
+    post:
+      summary: The spoken answer to one oral question, as a WAV file of at most 25 seconds. The first one counts
+      parameters:
+      - *id002
+      - *id003
+      requestBody:
+        content:
+          audio/wav:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: What was heard, and whether it answers the question
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, heard]
+                properties:
+                  passed:
+                    type: boolean
+                  heard:
+                    type: string
         default:
           $ref: '#/components/responses/Error'
   /api/live-tests/{id}/events:

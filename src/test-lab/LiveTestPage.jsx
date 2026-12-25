@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DeviceCheck from './DeviceCheck';
 import Walkthrough from './Walkthrough';
+import OralWalk from './OralWalk';
+import { createAwayCheck } from './face';
+import { isOral } from './steps';
 import { createLog, startRecording } from './recorder';
 import { startLiveTest } from './api';
 import { preload } from './voice';
@@ -27,7 +30,9 @@ export default function LiveTestPage() {
   const selfView = useRef(null);
   const keepReader = useCallback((reader) => setFaceReader(() => reader), []);
   const jobId = new URLSearchParams(window.location.search).get('job'); // taken for this job
-  const hasMouse = window.matchMedia('(pointer: fine)').matches;
+  const oral = isOral(new URLSearchParams(window.location.search).get('test'));
+  const [away, setAway] = useState(false); // not looking at the screen, in an oral test
+  const hasMouse = oral || window.matchMedia('(pointer: fine)').matches;
 
   useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream]);
   useEffect(() => () => outcome?.videoUrl && URL.revokeObjectURL(outcome.videoUrl), [outcome]);
@@ -40,7 +45,7 @@ export default function LiveTestPage() {
     try {
       const started = api ?? (await startLiveTest(lang, new URLSearchParams(window.location.search).get('test') ?? undefined));
       setApi(started);
-      started.steps.forEach((step) => preload(step.prompt[lang], lang));
+      if (!oral) started.steps.forEach((step) => preload(step.prompt[lang], lang));
       return started;
     } catch (problem) {
       setError(`The test cannot start: ${problem.message}`);
@@ -61,7 +66,7 @@ export default function LiveTestPage() {
       setStage('check');
     } catch {
       setBlocked(true);
-      setError('The camera or microphone is blocked. Allow them in the browser, or continue without them.');
+      setError(`The camera or microphone is blocked. Allow them in the browser${oral ? ' to take this test' : ', or continue without them'}.`);
     }
   };
 
@@ -101,10 +106,23 @@ export default function LiveTestPage() {
     };
     document.addEventListener('visibilitychange', onVisibility);
     let odd = null;
+    const isAway = createAwayCheck();
+    let awaySince = 0;
     const timer = setInterval(() => {
       const video = selfView.current;
       if (!faceReader || !video?.videoWidth) return;
-      const { faces } = faceReader(video);
+      const look = faceReader(video);
+      const { faces } = look;
+      if (oral) {
+        const gone = isAway(look);
+        const seconds = awaySince ? Math.round((performance.now() - awaySince) / 1000) : 0;
+        if (gone && !awaySince) awaySince = performance.now();
+        if (!gone) {
+          if (seconds >= 2 && faces) log.current.add('looked_away', { seconds });
+          awaySince = 0;
+        }
+        setAway(gone && seconds >= 1);
+      }
       const now = faces === 0 ? 'no_face' : faces > 1 ? 'multiple_faces' : null;
       if (odd && odd.type !== now) {
         const seconds = Math.round((performance.now() - odd.since) / 1000);
@@ -166,7 +184,7 @@ export default function LiveTestPage() {
   return (
     <main className={`mx-auto px-4 ${stage === 'test' ? 'max-w-5xl' : 'max-w-3xl py-8'}`}>
       {stage !== 'test' && <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-display text-2xl font-extrabold">Live code test</h1>
+        <h1 className="font-display text-2xl font-extrabold">{oral ? 'Oral test' : 'Live code test'}</h1>
         {stage === 'intro' ? (
           <div className="flex gap-3 text-sm font-bold">
             <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="underline">
@@ -181,7 +199,9 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Click the right place and press “Submit answer”, or type in the code, before the timer ends. You can change what you clicked until you submit it. If you have not submitted when the timer ends, the word you selected, or the one under your mouse, is your answer. You can hear each one again 3 times, and ask up to 3 doubts about each one: press “Ask a doubt”, speak, then press “Send”. The timer is paused meanwhile.</p>
+          {oral ? (
+            <p>You will see a picture and hear 4 short questions about it. When the voice says “this node”, that node lights up. After each question the microphone starts by itself: answer aloud, in English or Hindi. There is no typing, so keep your face in the camera and look at the screen. You have 25 seconds for each answer, and you can replay each question 3 times. It goes on when you stop speaking, or when you press “I am done”.</p>
+          ) : <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Click the right place and press “Submit answer”, or type in the code, before the timer ends. You can change what you clicked until you submit it. If you have not submitted when the timer ends, the word you selected, or the one under your mouse, is your answer. You can hear each one again 3 times, and ask up to 3 doubts about each one: press “Ask a doubt”, speak, then press “Send”. The timer is paused meanwhile.</p>}
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
             Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google and Sarvam AI, so it can be understood and answered.
           </p>
@@ -189,7 +209,7 @@ export default function LiveTestPage() {
           <button type="button" onClick={allow} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
             I agree — turn on camera and microphone
           </button>
-          {blocked && (
+          {blocked && !oral && (
             <button type="button" onClick={() => begin(['camera', 'microphone'])} className="block text-sm underline">
               Continue without camera and microphone
             </button>
@@ -197,6 +217,9 @@ export default function LiveTestPage() {
         </div>
       ) : stage === 'check' ? (
         <DeviceCheck lang={lang} hear={api.hear} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
+      ) : stage === 'test' && oral ? (
+        <OralWalk lang={lang} api={api} log={log.current} stream={stream} away={away} onDone={stepsOver}
+          camera={<video ref={selfView} autoPlay muted playsInline className="self-view" />} />
       ) : stage === 'test' ? (
         <Walkthrough
           lang={lang}
@@ -228,13 +251,14 @@ export default function LiveTestPage() {
         <div className="space-y-4">
           <h2 className="font-display text-2xl font-extrabold text-[#0B7A55]">{hi ? 'सबमिट हो गया' : 'Submitted'}</h2>
           <h3 className="font-display text-xl font-extrabold">
-            Your score: {percentOf(outcome.results)}% · {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} actions done in time
+            Your score: {percentOf(outcome.results)}% · {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} {oral ? 'answers right' : 'actions done in time'}
           </h3>
           <ul className="space-y-2">
             {outcome.results.map((r) => (
               <li key={r.id} className="rounded-xl border border-[#DDE5FA] p-3 text-sm">
-                <b>{r.passed ? 'Done' : 'Missed'}</b>{r.seconds !== null && ` · ${r.seconds}s`} · repeats {r.repeats}
+                <b>{oral ? (r.passed ? 'Right' : 'Not right') : r.passed ? 'Done' : 'Missed'}</b>{r.seconds !== null && ` · ${r.seconds}s`} · repeats {r.repeats}
                 <div>{r.prompt[lang]}</div>
+                {oral && <div className="mt-1 opacity-80">{hi ? 'आपने कहा' : 'You said'}: “{api.progress.heard[r.id] || '…'}”</div>}
               </li>
             ))}
           </ul>
