@@ -5,10 +5,10 @@ import PeerShell, { link, rememberLang, storedLang, warning, withStudent } from 
 import { whenText } from './logic';
 import { TEXT } from './text';
 
-export default function PeerSessions() {
-  const [lang, setLang] = useState(() => storedLang());
+export default function PeerSessions({ inApp, lang: appLang }) {
+  const [lang, setLang] = useState(() => appLang ?? storedLang());
   return (
-    <PeerShell lang={lang} onLang={setLang}>
+    <PeerShell lang={lang} onLang={setLang} inApp={inApp}>
       {(api) => <Sessions api={api} lang={lang} onLang={setLang} />}
     </PeerShell>
   );

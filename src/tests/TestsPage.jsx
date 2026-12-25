@@ -27,9 +27,9 @@ const allTests = (catalog, results) => [
   },
 ];
 
-export default function TestsPage() {
+export default function TestsPage({ inApp }) {
   return (
-    <RolePage role="student" demoUser="student-a" title="Tests">
+    <RolePage role="student" demoUser="student-a" title="Tests" inApp={inApp}>
       {(call) => <Tests call={call} />}
     </RolePage>
   );

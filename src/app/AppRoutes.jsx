@@ -5,11 +5,8 @@ const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
 const LoginPage = lazy(() => import('../auth/LoginPage.jsx'));
 const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
-const TestsPage = lazy(() => import('../tests/TestsPage.jsx'));
-const StudentJobs = lazy(() => import('../hiring/StudentJobs.jsx'));
 const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
 const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
-const PeerSessions = lazy(() => import('../peer/PeerSessions.jsx'));
 const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
 const QuickTry = import.meta.env.DEV ? lazy(() => import('../peer/QuickTry.jsx')) : null;
 const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
@@ -82,17 +79,12 @@ const pathTitles = [
 
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
-  { path: '/student/tests', element: pageElement('Tests', TestsPage) },
-  { path: '/student/jobs', element: pageElement('Jobs', StudentJobs) },
+  // One app with the menu beside each page (see SHOWN in App.jsx). It stays mounted between them.
+  ...['/student', '/student/tests', '/student/jobs', '/student/peer'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
   { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
   { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
-  {
-    path: '/student',
-    element: pageElement('Student home', ExistingStudentApp),
-  },
   { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
-  { path: '/student/peer', element: pageElement('Peer teaching test', PeerSessions) },
   // Development only: one person plays both students.
   ...(import.meta.env.DEV ? [{ path: '/student/peer/try', element: pageElement('Try peer teaching alone', QuickTry) }] : []),
   { path: '/student/peer/:sessionId', element: pageElement('Peer teaching room', PeerRoom) },

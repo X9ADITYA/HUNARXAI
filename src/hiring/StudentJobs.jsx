@@ -6,9 +6,9 @@ import { Badge, RolePage, card, jobLine, primary, secondary, testName, useAction
 
 const STATE = { passed: 'Earned', checking: 'Being checked', not_passed: 'Not earned yet' };
 
-export default function StudentJobs() {
+export default function StudentJobs({ inApp }) {
   return (
-    <RolePage role="student" demoUser="student-a" title="Jobs and badges">
+    <RolePage role="student" demoUser="student-a" title="Jobs and badges" inApp={inApp}>
       {(call) => <Jobs call={call} />}
     </RolePage>
   );

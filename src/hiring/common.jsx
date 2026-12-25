@@ -45,8 +45,9 @@ export function Badge({ badge, state = 'passed' }) {
   );
 }
 
-/** Shows `children(call)` once someone of the right account type is signed in. */
-export function RolePage({ role, demoUser, title, children }) {
+/** Shows `children(call)` once someone of the right account type is signed in. `inApp`: the menu is beside it. */
+export function RolePage({ role, demoUser, title, inApp, children }) {
+  const Frame = inApp ? 'div' : 'main';
   const [token, setToken] = useState(() => {
     const session = loadSession();
     return session?.user.type === role ? session.token : null;
@@ -65,13 +66,15 @@ export function RolePage({ role, demoUser, title, children }) {
   };
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+    <Frame className={`mx-auto space-y-4 ${inApp ? 'max-w-5xl pb-10' : 'max-w-3xl px-4 py-8'}`}>
       <div className="flex items-center justify-between">
         <h1 className="font-display text-2xl font-extrabold">{title}</h1>
-        <div className="flex gap-4 text-sm font-bold underline">
-          <Link to="/login">Account</Link>
-          <Link to="/student">Home</Link>
-        </div>
+        {!inApp && (
+          <div className="flex gap-4 text-sm font-bold underline">
+            <Link to="/login">Account</Link>
+            <Link to="/student">Home</Link>
+          </div>
+        )}
       </div>
       {token ? (
         children(call)
@@ -83,7 +86,7 @@ export function RolePage({ role, demoUser, title, children }) {
           {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
         </div>
       )}
-    </main>
+    </Frame>
   );
 }
 
