@@ -409,6 +409,37 @@ paths:
                 properties:
                   passed:
                     type: boolean
+  /integrity/live/oral:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step, private, audio]
+              properties:
+                step:
+                  type: object
+                private:
+                  type: object
+                audio:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: What was heard, and whether it answers the question
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, heard]
+                properties:
+                  passed:
+                    type: boolean
+                  heard:
+                    type: string
   /integrity/live-token:
     post:
       requestBody:

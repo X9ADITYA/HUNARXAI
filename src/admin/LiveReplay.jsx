@@ -1,4 +1,5 @@
 // A live code test played again: the video, the mouse, the answers and the typing on one timeline.
+import OralPicture from '../test-lab/OralPicture';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MousePointer2 } from 'lucide-react';
 import { secondary, useAction } from '../hiring/common';
@@ -106,6 +107,7 @@ function Player({ replay, video, videoError }) {
   };
   const failed = () => { setBroken('This video cannot be played.'); setWaiting(false); };
 
+  const oral = replay.steps[0]?.kind === 'oral';
   if (!replay.events.length && !video) return <p>{broken || 'Nothing was recorded in this test.'}</p>;
   return (
     <div className="space-y-3">
@@ -121,7 +123,12 @@ function Player({ replay, video, videoError }) {
             {state.step ? <><b>Step {state.index + 1} of {replay.steps.length}:</b> {state.step.prompt.en}</> : 'Before the first step.'}
             {state.outcome && <b className={RESULT[state.outcome][1]}> {RESULT[state.outcome][0]}</b>}
           </p>
-          <Board state={state} exact={exact} />
+          {oral ? (
+            <div className="space-y-2 rounded-xl bg-[#0D1429] p-3 text-white">
+              <OralPicture picture={(state.step ?? replay.steps[0]).visual} />
+              {state.step && <p><b>Answer:</b> {state.step.heard ? `“${state.step.heard}”` : 'Nothing was heard.'}</p>}
+            </div>
+          ) : <Board state={state} exact={exact} />}
         </div>
         {url && !broken && (
           <video ref={film} src={url} playsInline preload="auto" onLoadedMetadata={known} onDurationChange={known} onError={failed}
@@ -129,7 +136,7 @@ function Player({ replay, video, videoError }) {
         )}
       </div>
       {broken && <p role="alert" className="font-bold text-[#D94618]">No video: {broken}</p>}
-      {!exact && <p className="opacity-70">This test is older: the exact place in the code was not recorded, so the mouse shows only roughly where it was on the screen.</p>}
+      {!exact && !oral && <p className="opacity-70">This test is older: the exact place in the code was not recorded, so the mouse shows only roughly where it was on the screen.</p>}
       {moments.length > 0 && (
         <details open>
           <summary className="cursor-pointer font-bold">What happened ({moments.length})</summary>

@@ -17,7 +17,7 @@ APPROVED = "approved"  # a person gave the badge although the score was too low;
 REQUESTED = "requested"  # the student asked for that person: the only way to a human review
 WAITING = ("processing", REQUESTED)
 DISCUSSION = "discussion"
-SKILLS = {"sql": "SQL", "javascript": "JavaScript"}  # names that are not just a capital letter
+SKILLS = {"sql": "SQL", "javascript": "JavaScript", "datastructures": "Data structures"}  # names that are not just a capital letter
 
 
 def actions_done(test: LiveTest) -> int:

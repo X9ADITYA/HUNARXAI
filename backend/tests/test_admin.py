@@ -25,7 +25,7 @@ class Admin:
         self.reviews, self.down, self.during = 0, False, None
 
     def integrity(self, path, payload, timeout=10):
-        self.reviews += 1
+        self.reviews += path != "/integrity/student/analysis"  # the automatic scoring is not a review
         if self.during:
             self.during()
         if self.down:

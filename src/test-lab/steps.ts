@@ -2,7 +2,16 @@
 
 export type Lang = 'en' | 'hi';
 export type Text = Record<Lang, string>;
-export type Step = { id: string; kind: 'point' | 'edit'; seconds: number; prompt: Text; cue?: string };
+export type OralLink = { from: string; to: string; curved: boolean };
+export type Picture = { width: number; height: number; boxes: { id: string; x: number; y: number; text: string }[]; links: OralLink[] };
+export type Step = {
+  id: string; kind: 'point' | 'edit' | 'oral'; seconds: number; prompt: Text; cue?: string;
+  /** Oral questions only: the picture, and the question in pieces with the boxes each one points at. */
+  visual?: Picture; say?: (Text & { on: string[]; link?: OralLink })[];
+};
+
+/** Oral tests are known by their name before the server has sent the questions. */
+export const isOral = (testId: string | null | undefined): boolean => !!testId?.startsWith('oral-');
 
 export const MAX_REPEATS = 3;
 

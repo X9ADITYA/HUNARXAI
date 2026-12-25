@@ -103,6 +103,46 @@ export async function recordSentence(stream: MediaStream, signal: AbortSignal): 
   }
 }
 
+const QUIET_PIECES = 45; // four and a half seconds of silence after speaking end the answer
+
+/** The answer to an oral question. Ends by itself after a long silence, at the time limit, or on `finish`. */
+export async function recordAnswer(
+  stream: MediaStream, seconds: number,
+  { stop, finish, onLevel }: { stop: AbortSignal; finish: AbortSignal; onLevel: (level: number) => void },
+): Promise<Blob> {
+  const context = new AudioContext({ sampleRate: 16000 });
+  try {
+    const url = URL.createObjectURL(new Blob([PCM_WORKLET], { type: 'application/javascript' }));
+    await context.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(context, 'pcm');
+    const pieces: Int16Array[] = [];
+    let spoken = 0;
+    let quiet = 0;
+    await new Promise<void>((resolve) => {
+      for (const signal of [stop, finish]) {
+        signal.addEventListener('abort', () => resolve(), { once: true });
+        if (signal.aborted) resolve();
+      }
+      setTimeout(resolve, seconds * 1000);
+      node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
+        pieces.push(data);
+        const level = loudness(data);
+        onLevel(level);
+        if (level > 0.015) { spoken++; quiet = 0; } else quiet++;
+        if (spoken >= 5 && quiet >= QUIET_PIECES) resolve();
+      };
+      context.createMediaStreamSource(stream).connect(node);
+    });
+    const all = new Int16Array(pieces.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const piece of pieces) { all.set(piece, at); at += piece.length; }
+    return toWav(all);
+  } finally {
+    context.close();
+  }
+}
+
 /** 0 to 1. */
 export function loudness(samples: Int16Array): number {
   let sum = 0;

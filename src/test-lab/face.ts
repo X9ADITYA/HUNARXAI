@@ -5,7 +5,23 @@ const MODEL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 /** `turn` is how far the head is turned; plus is the person's own left. Null without a face. */
-export type Look = { faces: number; turn: number | null };
+export type Look = { faces: number; turn: number | null; tilt: number | null };
+
+/** How low the nose sits between forehead and chin, 0 to 1. It grows when the head goes down. */
+export const tiltOf = (points: { y: number }[]): number => (points[1].y - points[10].y) / (points[152].y - points[10].y || 1);
+
+const AWAY_TURN = 18;
+const AWAY_TILT = 0.09;
+/** Says whether someone looks away, measured from how they sat in the first seconds. */
+export function createAwayCheck() {
+  const first: Look[] = [];
+  return (look: Look): boolean => {
+    if (look.turn === null || look.tilt === null) return true;
+    if (first.length < 6) { first.push(look); return false; }
+    const middle = (key: 'turn' | 'tilt') => first.map((l) => l[key]!).sort((a, b) => a - b)[3];
+    return Math.abs(look.turn - middle('turn')) > AWAY_TURN || look.tilt - middle('tilt') > AWAY_TILT;
+  };
+}
 
 export async function loadFaceReader(): Promise<(video: HTMLVideoElement | HTMLCanvasElement) => Look> {
   const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
@@ -17,7 +33,7 @@ export async function loadFaceReader(): Promise<(video: HTMLVideoElement | HTMLC
   });
   return (video) => {
     const faces = model.detectForVideo(video, performance.now()).faceLandmarks;
-    return { faces: faces.length, turn: faces.length ? turnOf(faces[0]) : null };
+    return { faces: faces.length, turn: faces.length ? turnOf(faces[0]) : null, tilt: faces.length ? tiltOf(faces[0]) : null };
   };
 }
 

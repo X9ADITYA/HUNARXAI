@@ -33,7 +33,8 @@ def analyse(tests: list, discussions: list) -> dict:
     prompt = (
         "You help a person who reviews students' test results. Say in simple English what these results show about one "
         "student. In a code test the student hears a short spoken instruction and has to click the right place in "
-        "the code or edit it before the timer ends; repeats is how often they heard it again. In a group discussion "
+        "the code or edit it before the timer ends; repeats is how often they heard it again. In an oral test they see a "
+        "picture, hear a question about it and answer aloud. In a group discussion "
         "they teach another student aloud and explain what they were taught.\n"
         "Use only what is in the results. Name the concept behind a done or missed task, not the task's words. Never "
         "guess about the person, their background, their honesty or their English. Never recommend hiring or rejecting. "

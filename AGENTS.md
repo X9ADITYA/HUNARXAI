@@ -471,3 +471,10 @@ Not done: editing a job after posting, email or SMS notices, and messages inside
 - A person reviews a live test only when its student asks (`POST /api/results/live-tests/{id}/ask-review`, once, below the pass mark). Approving gives the badge; the score never changes. The queue is `/reviewer`.
 - The AI scoring of a student (`backend/app/scoring.py`) runs by itself after each checked test and each discussion report.
 - The seed adds four open made-up jobs (`OPEN_JOBS` in `backend/app/seed.py`), also online.
+
+## Oral tests
+
+`oral-1` and `oral-2` are live tests whose steps have `kind: oral` (integrity/oral.py, src/test-lab/OralWalk.jsx). A question is
+said in pieces (`say`), each with its own recording and its highlighted boxes (`on`). The microphone starts by itself after the
+question, and `POST /api/live-tests/{id}/steps/{stepId}/speak` takes the answer. Recording, badge, admin replay and review are the
+same as for a live code test. After changing a sentence, run `scripts/make_audio.py`. Looking away is only noted for the admin.

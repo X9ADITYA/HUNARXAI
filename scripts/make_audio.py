@@ -23,6 +23,7 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "integrity"))
 import config  # noqa: E402
+import hearing  # noqa: E402
 import livetest  # noqa: E402
 import peer_bank  # noqa: E402
 
@@ -47,7 +48,8 @@ def sentences() -> set:
     prompts += [item["question"] for banks in peer_bank.BANK.values() for bank in banks for item in bank]
     for item in livetest.catalog():
         for seed in range(200):  # enough to meet every random choice
-            prompts += [s["prompt"] for s in livetest.generate(str(seed), item["id"])["public"]["steps"]]
+            for step in livetest.generate(str(seed), item["id"])["public"]["steps"]:
+                prompts += [{lang: piece[lang] for lang in ("en", "hi")} for piece in step.get("say", [step["prompt"]])]
     for prompt in prompts:
         found |= set(prompt.items())
     return found
@@ -110,6 +112,11 @@ def save_if_right(item, raw: bytes) -> str:
     lang, text = item
     mp3 = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
                           "-b:a", "48k", "-f", "mp3", "pipe:1"], input=raw, capture_output=True, check=True).stdout
+    # Sarvam listens first, because the free Gemini models are often out of allowance.
+    heard = hearing._sarvam(mp3, lang, "audio/mpeg", mixed=False)
+    if heard and (match := difflib.SequenceMatcher(None, plain(text), plain(heard)).ratio()) >= 0.8:
+        file_for(lang, text).write_bytes(mp3)
+        return f"ok {match:.2f} {len(raw) / 48000:.1f}s"
     script = "Use only Devanagari script, also for English words. " if lang == "hi" else ""
     heard = ask(LISTENERS, [
         {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(mp3).decode()}},
