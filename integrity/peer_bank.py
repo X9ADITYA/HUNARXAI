@@ -275,7 +275,7 @@ BASICS_B = [
          "A function without return gives back None, so result holds None.",
          "Adding return answer at the end of the function makes it print 10."],
         ("In the function that doubles a number, what is the difference between writing print(answer) and return answer inside it?",
-         "नंबर को दोगुना करने वाले फ़ंक्शन के अंदर print(answer) और return answer लिखने में क्या फ़र्क है?"),
+         "नंबर को दोगुना करने वाले फ़ंक्शन में प्रिंट लिखने और रिटर्न लिखने में क्या फ़र्क है?"),
     ),
 ]
 
