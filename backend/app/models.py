@@ -41,7 +41,11 @@ class Job(Base):
     employer_id: Mapped[str | None] = mapped_column(ForeignKey("app.users.id"), nullable=True)
     keywords: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    tests: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)  # live tests required
+    tests: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)  # ids of the badges required
+    location: Mapped[str | None] = mapped_column(String, nullable=True)
+    work_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    pay: Mapped[str | None] = mapped_column(String, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Lesson(Base):
@@ -347,4 +351,6 @@ class LiveApplication(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     job_id: Mapped[str] = mapped_column(ForeignKey("app.jobs.id"), nullable=False)
     student_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
+    stage: Mapped[str | None] = mapped_column(String, nullable=True)  # None is new; shortlisted, passed_over
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)  # only the employer sees it
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

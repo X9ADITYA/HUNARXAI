@@ -360,7 +360,40 @@ Note: the frontend is at the repository root, not in `/frontend`.
 
 ## 12. Job requirements and review
 
-- Employers pick which live tests a job needs (`/employer`); students apply only after passing them (`/student/jobs`, 3 of 4 actions).
+- Employers pick which badges a job needs (`/employer`); students apply only after earning them (`/student/jobs`). A live test is passed with 3 of 4 actions. Badges: see section 13.
 - Four tests: Python and SQL, two levels each (`integrity/livetest.py`). Student SQL runs read-only in an in-memory database.
 - After a test, `integrity/review.py` applies screen rules and asks Gemini to watch the recording. Flags go to `/reviewer`; only a person can stop a test from counting. If Gemini is unreachable the rules still apply and the result is marked as not AI-reviewed.
 - Reviewers are the verified emails in `REVIEWER_EMAILS`, or the demo reviewer on a local setup.
+
+## 13. Claude session 2: employer side (25 Dec 2026)
+
+Two Claude sessions work on this project at the same time.
+
+| | Works on | Folder | Branch |
+|---|---|---|---|
+| Session 1 | The live test: voice, device check, recording | `D:\HUNARXAI` | `abhishek/test-flow` |
+| Session 2 | The employer side: jobs, badges, shortlisting, contact, resumes | `D:\HUNARXAI-session2` | `abhishek/employer-hiring`, started from `b1e17af` |
+
+Session 2 does not edit `src/test-lab/`, `integrity/` or `backend/app/live_test.py`, except `integrity/review.py` for the Runware backup. Session 2 adds every change it makes to the log below.
+
+### How it works
+
+- **Badges** (`backend/app/badges.py`) are worked out from passed live tests and never stored. A skill badge is a skill and a level; its id is the test's id. Level 2 also counts as level 1. A count badge (`tests-2`) is for passing that many different tests. A new test in the catalog makes its own badge.
+- **Job post**: role, company, type of work, location, pay, description, and at least one badge. "Suggest badges" uses the existing AI suggestion, or keywords if the AI is unreachable. The employer can change it. A closed job takes no new applications.
+- **Shortlisting**: new, shortlisted, passed over, with a private note. The student sees neither.
+- **Contact**: interview call, then the student accepts within 72 hours, then the employer sees name, email, phone, college and resume. Before that they see only the candidate code, badges, results and whether a resume exists.
+- **Resume**: PDF, 2 MB at most, in `identity.resumes`. The student can replace or delete it. Each time an employer opens it, a row is added to `app.identity_views`.
+- `app.jobs.tests` keeps its name but now holds badge ids. Jobs posted before this still work.
+
+### Change log
+
+| Date | Change | Files |
+|---|---|---|
+| 25 Dec 2026 | Badges by skill, level and number of tests | `backend/app/badges.py` (new), `backend/app/hiring.py` |
+| 25 Dec 2026 | Job details, close and reopen, shortlist, notes, resume and contact details | `backend/app/hiring.py`, `models.py`, `identity_models.py`, `identity_vault.py`, `request_limits.py`, migration `20261225_0008` (new) |
+| 25 Dec 2026 | API: new `/badges`, `/jobs/{id}/status`, `/jobs/{id}/applicants/{candidateCode}`, `/invites/{id}/resume`, `/profile`, `/profile/resume` under `/api/hiring`. In `/suggest` and `/jobs`, `tests` is now `badges` | `contracts/openapi.yaml` |
+| 25 Dec 2026 | Employer and student screens | `src/hiring/EmployerPage.jsx`, `StudentJobs.jsx`, `common.jsx`, `Candidates.jsx` (new), `StudentProfile.jsx` (new) |
+| 25 Dec 2026 | Tests for all of the above | `backend/tests/test_hiring.py` |
+| 25 Dec 2026 | Runware backup for badge suggestions when Gemini gives nothing (`RUNWARE_API_KEY`); tried with a real key, about 2 seconds a call | `integrity/review.py`, `integrity/test_review.py`, `.env.example` |
+
+Not done: editing a job after posting, email or SMS notices, and messages inside the app.
