@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
+const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false };
@@ -75,6 +76,7 @@ export const appRoutes = [
     path: '/student',
     element: pageElement('Student home', ExistingStudentApp),
   },
+  { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
   ...pathTitles
     .filter(([path]) => path !== '/student')
     .map(([path, title]) => ({ path, element: pageElement(title) })),
@@ -107,7 +109,7 @@ export default function AppRoutes() {
     };
   }, []);
 
-  const onTestOrVivaPage = /^\/student\/attempts\/[^/]+(?:\/viva)?$/.test(
+  const onTestOrVivaPage = /^\/student\/(?:live-test|attempts\/[^/]+(?:\/viva)?)$/.test(
     location.pathname
   );
 
