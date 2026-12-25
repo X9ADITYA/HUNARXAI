@@ -23,7 +23,7 @@ MVP role: **Data Analyst** (SQL and Python). Web Developer and Teacher appear as
 
 | Part | Technology | Hosting |
 |---|---|---|
-| Frontend | React + Vite PWA, TypeScript, React Router | Vercel (static build) |
+| Frontend | React + Vite PWA, TypeScript, React Router | Firebase Hosting (static build), changed from Vercel on 25 Dec 2026 |
 | Backend | FastAPI, Python | Railway |
 | Integrity service | FastAPI, Python, separate app | Railway |
 | Database | PostgreSQL | Railway |
@@ -445,3 +445,10 @@ Session 2 does not edit `src/test-lab/`, `integrity/` or `backend/app/live_test.
 | 25 Dec 2026 | Runware backup for badge suggestions when Gemini gives nothing (`RUNWARE_API_KEY`); tried with a real key, about 2 seconds a call | `integrity/review.py`, `integrity/test_review.py`, `.env.example` |
 
 Not done: editing a job after posting, email or SMS notices, and messages inside the app.
+
+## 16. Online version
+
+- Website: https://hunarx-96baa.web.app, Firebase project `hunarx-96baa` (the same one as the login). Build with `VITE_API_URL` set to the public backend address, then `firebase deploy --only hosting`.
+- Servers: `deploy/backend.Dockerfile` and `deploy/integrity.Dockerfile`, built from the repository root. The backend needs a permanent disk at `/data` for recordings. CI builds and starts both.
+- Never set `LOCAL_RUNNER=true` online. `DEMO_LOGIN` decides who may use the demo login; never include `reviewer`, who can watch recordings.
+- Status on 25 Dec 2026: only the website is online. Login and tests there need the servers.
