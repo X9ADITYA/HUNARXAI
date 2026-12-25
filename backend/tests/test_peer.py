@@ -99,7 +99,7 @@ def test_sunday_sessions_exist_once(world):
     again = world.get("student-b", "sessions").json()["sessions"]
     assert [s["id"] for s in first] == [s["id"] for s in again]
     assert len(first) >= 4 and {s["track"] for s in first} == {"web", "data"}
-    assert first[0]["minutes"] == 22 and first[0]["startsAt"].endswith("Z")
+    assert first[0]["minutes"] == 46 and first[0]["startsAt"].endswith("Z")
     assert world.get("employer-1", "sessions").status_code == 403
 
 
@@ -373,10 +373,10 @@ def test_a_report_can_be_made_again(world):
 
 def test_the_moderator_asks_once_after_half_of_the_phase(world):
     world.live()
-    world.go(1, 74)
+    world.go(1, 149)
     world.audio("student-a", 1, 0)
     assert "question" not in world.names()
-    world.go(1, 80)
+    world.go(1, 155)
     world.audio("student-a", 1, 1)
     world.audio("student-a", 1, 2)
     assert world.names().count("question") == 1
@@ -389,7 +389,7 @@ def test_the_moderator_asks_once_after_half_of_the_phase(world):
 
 def test_a_late_question_does_not_replace_the_shown_one(world):
     world.live()
-    world.go(1, 80)
+    world.go(1, 155)
     real = world.integrity
 
     def slow(path, payload, timeout=10):

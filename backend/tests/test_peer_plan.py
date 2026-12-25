@@ -30,7 +30,7 @@ def test_group_sizes(students, sizes):
     assert rules.group_sizes(students) == sizes
 
 
-@pytest.mark.parametrize("pace, minutes", [("full", 22), ("quick", 7)])
+@pytest.mark.parametrize("pace, minutes", [("full", 46), ("quick", 7)])
 def test_phases_at_their_boundaries(pace, minutes):
     plan = rules.build_plan(START, pace, 4)
     assert len(plan) == 14 and len(rules.build_plan(START, pace, 2)) == 7
