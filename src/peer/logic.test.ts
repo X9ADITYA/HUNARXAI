@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { callNote, clock, clockOffset, instructionKey, isSilent, nextSeq, pieceMs, pollDelay, recordingOf, shouldRecord, type Phase } from './logic';
+import { callNote, clock, clockOffset, instructionKey, isSilent, mayGoOn, nextSeq, nudgeOf, pieceMs, pollDelay, recordingOf, shouldRecord, type Phase } from './logic';
 
 const T0 = Date.parse('2026-12-27T05:31:00Z');
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
 const phase = (kind: Phase['kind'], youTeach: boolean | null = null): Phase =>
-  ({ index: 1, kind, round: 1, rounds: 2, startsAt: at(0), endsAt: at(40), youTeach });
+  ({ index: 1, kind, round: 1, rounds: 2, startsAt: at(0), endsAt: at(40), youTeach, ready: [] });
 
 describe('time', () => {
   it('follows the server clock, not this computer’s', () => {
@@ -72,4 +72,21 @@ it('says what is being recorded', () => {
   expect(recordingOf({ voice: true, video: true, muted: true })).toBe('video');
   expect(recordingOf({ voice: true, video: false, muted: true })).toBeNull();
   expect(recordingOf({ voice: false, video: false, muted: false })).toBeNull();
+});
+
+describe('the moderator', () => {
+  it('asks only the one whose turn it is to go on', () => {
+    expect(mayGoOn({ kind: 'teach', youTeach: true })).toBe(true);
+    expect(mayGoOn({ kind: 'teach', youTeach: false })).toBe(false);
+    expect(mayGoOn({ kind: 'doubts', youTeach: false })).toBe(true);
+    expect(mayGoOn({ kind: 'answer', youTeach: null })).toBe(true);
+  });
+
+  it('speaks up when it hears nothing or time is almost over', () => {
+    const teaching = { kind: 'teach' as const, youTeach: true };
+    expect(nudgeOf(teaching, 60_000, 11_000)).toBe('quiet');
+    expect(nudgeOf({ kind: 'teach', youTeach: false }, 60_000, 11_000)).toBe(null);
+    expect(nudgeOf(teaching, 14_000, 0)).toBe('time');
+    expect(nudgeOf({ kind: 'prepare', youTeach: null }, 5000, 60_000)).toBe(null);
+  });
 });

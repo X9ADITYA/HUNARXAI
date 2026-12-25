@@ -4,10 +4,10 @@ import {
   ArrowUpRight,
   Bookmark,
   BookOpen,
+  Briefcase,
   Check,
   ChevronRight,
   ClipboardCheck,
-  Code2,
   EyeOff,
   Lock,
   ShieldCheck,
@@ -116,21 +116,21 @@ export function ExploreFeed({
 
   const quickPortals = [
     {
-      action: () => onSelectView('entry-test'),
-      title: lang === 'hi' ? 'एंट्री टेस्ट (25 मिनट)' : 'Entry Test',
-      subtitle: lang === 'hi' ? '14 प्रश्न · हर प्रश्न का टाइमर' : '14 role-wise questions with timers',
-      metric: '≥15 passes · 25→20 marks',
+      action: () => onSelectView('tests'),
+      title: lang === 'hi' ? 'स्किल टेस्ट' : 'Skill tests',
+      subtitle: lang === 'hi' ? 'लाइव कोड टेस्ट और ग्रुप डिस्कशन' : 'Live code tests and a group discussion',
+      metric: lang === 'hi' ? 'पास करके बैज पाएँ' : 'Pass one, earn a badge',
       icon: ClipboardCheck,
       tileBg: 'bg-[#FFF3ED] dark:bg-[#2E1E1B]',
       iconBg: 'bg-[#F96432] text-white',
       metricColor: 'text-[#C84316] dark:text-[#FFA283]',
     },
     {
-      action: () => onSelectView('final-lab'),
-      title: lang === 'hi' ? 'फ़ाइनल टास्क लैब' : 'Final Task Lab',
-      subtitle: lang === 'hi' ? 'लाइव कोड + AI हेल्पर + फ़ॉलो-अप' : 'Built-in compiler & AI-pair sandbox',
-      metric: 'Task 2 (40) · Task 3 (30) · Q (10)',
-      icon: Code2,
+      action: () => onSelectView('jobs'),
+      title: lang === 'hi' ? 'बैज वाली नौकरियाँ' : 'Jobs by badge',
+      subtitle: lang === 'hi' ? 'हर नौकरी बताती है कि कौन से टेस्ट बाकी हैं' : 'Each job lists the tests you still need',
+      metric: lang === 'hi' ? 'टेस्ट दें, फिर आवेदन करें' : 'Take them in order, then apply',
+      icon: Briefcase,
       tileBg: 'bg-[#EEF3FF] dark:bg-[#18264C]',
       iconBg: 'bg-[#2554E8] text-white',
       metricColor: 'text-[#1B3FB8] dark:text-[#92B4FF]',
@@ -303,7 +303,7 @@ export function ExploreFeed({
               </button>
               <button
                 type="button"
-                onClick={() => onSelectView('entry-test')}
+                onClick={() => onSelectView('tests')}
                 className="h-12 px-5 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-sm border border-white/30 text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-all"
               >
                 <ClipboardCheck className="w-4 h-4 text-[#FDE047]" />

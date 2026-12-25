@@ -1,27 +1,32 @@
 // Rules of the admin panel that need no browser.
 export type StudentRow = {
   candidateCode: string; attempts: number; liveTests: number; peerSessions: number;
-  passed: number; needsReview: number; lastActiveAt: string | null;
+  passed: number; needsReview: number; lastActiveAt: string | null; analysed: boolean; score: number | null;
 };
-type View = { search: string; filter: string; newestFirst: boolean };
+type View = { search: string; filter: string; sort: string };
 type LiveTest = { reviewStatus: string | null; finishedAt: string | null };
+
+export const hasTests = (s: StudentRow) => s.liveTests + s.peerSessions > 0;
 
 export const FILTERS: Record<string, { name: string; keep: (s: StudentRow) => boolean }> = {
   all: { name: 'All', keep: () => true },
   review: { name: 'Needs review', keep: (s) => s.needsReview > 0 },
-  recorded: { name: 'Live tests or peer sessions', keep: (s) => s.liveTests + s.peerSessions > 0 },
+  recorded: { name: 'Live tests or peer sessions', keep: hasTests },
+  unscored: { name: 'Not analysed', keep: (s) => hasTests(s) && !s.analysed },
 };
 
-/** Students without any activity always come last. */
-export function visibleStudents(students: StudentRow[], { search, filter, newestFirst }: View): StudentRow[] {
+export const SORTS: Record<string, string> = { new: 'Newest activity first', old: 'Oldest activity first', score: 'Highest score first' };
+
+/** Students without any activity, or without a score, always come last. */
+export function visibleStudents(students: StudentRow[], { search, filter, sort }: View): StudentRow[] {
   const wanted = search.trim().toUpperCase();
-  const at = (s: StudentRow) => (s.lastActiveAt ? Date.parse(s.lastActiveAt) : null);
+  const at = (s: StudentRow) => (sort === 'score' ? s.score : s.lastActiveAt ? Date.parse(s.lastActiveAt) : null);
   return students
     .filter((s) => s.candidateCode.toUpperCase().includes(wanted) && FILTERS[filter].keep(s))
     .sort((a, b) => {
       const [x, y] = [at(a), at(b)];
       if (x === null || y === null) return Number(x === null) - Number(y === null);
-      return newestFirst ? y - x : x - y;
+      return sort === 'old' ? x - y : y - x;
     });
 }
 

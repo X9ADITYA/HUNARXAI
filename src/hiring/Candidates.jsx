@@ -1,5 +1,5 @@
 // One job's candidates: anonymous until they accept an interview call.
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, field, primary, secondary, useAction } from './common';
 
 const GROUPS = [
@@ -16,11 +16,21 @@ const CALL = {
   expired: 'They did not answer within 72 hours.',
 };
 
-export default function Candidates({ job, call, badges }) {
+/** A new `openedAt` opens the list, for example from a notification. */
+export default function Candidates({ job, call, badges, openedAt = 0 }) {
   const [people, setPeople] = useState(null);
   const [group, setGroup] = useState('new');
   const { busy, error, run } = useAction();
-  const fetchPeople = async () => setPeople(await call(`/api/hiring/jobs/${job.id}/applicants`));
+  const fetchPeople = useCallback(async () => setPeople(await call(`/api/hiring/jobs/${job.id}/applicants`)), [call, job.id]);
+  const listed = useRef(false);
+  listed.current = people !== null;
+
+  useEffect(() => {
+    if (!openedAt) return;
+    setGroup('new');
+    run(fetchPeople);
+  }, [openedAt, fetchPeople, run]);
+  useEffect(() => { if (listed.current) run(fetchPeople); }, [job.applicants, fetchPeople, run]);
 
   const sort = (person, stage, note = person.note) => run(async () => {
     await call(`/api/hiring/jobs/${job.id}/applicants/${person.candidateCode}`, { stage, note });

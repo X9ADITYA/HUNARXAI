@@ -13,7 +13,7 @@ export async function request(token, path, body, method = body === undefined ? '
     method,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': file ? body.type : 'application/json' },
     body: body === undefined || file ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(path.endsWith('/analysis') ? 90_000 : 30_000),
   });
   if (!reply.ok) {
     const failure = await reply.json().catch(() => null);

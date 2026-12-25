@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { card, primary, secondary, useAction } from '../hiring/common';
+import { Link, useNavigate } from 'react-router-dom';
+import { card, field, primary, secondary, useAction } from '../hiring/common';
 import PeerShell, { link, rememberLang, storedLang, warning, withStudent } from './PeerShell';
 import { whenText } from './logic';
 import { TEXT } from './text';
@@ -43,6 +43,8 @@ function Sessions({ api, lang, onLang }) {
         <p className="text-sm">{t.howNeeds}</p>
       </section>
 
+      <StartNow api={api} lang={lang} onLang={onLang} />
+
       <div>
         <h2 className="font-display text-xl font-extrabold">{t.upcoming}</h2>
         <p className="text-sm">{t.localTime} {t.opens}</p>
@@ -57,7 +59,7 @@ function Sessions({ api, lang, onLang }) {
           <article key={s.id} className={`${card} space-y-3`}>
             <div>
               <h3 className="font-extrabold">{s.subjects.map((x) => x[lang]).join(' + ')}</h3>
-              <p><time dateTime={s.startsAt}>{whenText(s.startsAt, lang)}</time></p>
+              {s.roomCode && s.status === 'open' ? <p>{t.myRoom}: <b className="font-mono">{s.roomCode}</b></p> : <p><time dateTime={s.startsAt}>{whenText(s.startsAt, lang)}</time></p>}
               <p className="text-sm opacity-70">
                 {[t.minutes(s.minutes), s.pace === 'quick' && t.quick, before && (left ? t.places(left) : t.full), s.status === 'live' && t.now, s.status === 'over' && t.over].filter(Boolean).join(' · ')}
               </p>
@@ -82,7 +84,57 @@ function Sessions({ api, lang, onLang }) {
   );
 }
 
-function Consent({ lang, onLang, busy, onJoin, onCancel }) {
+/** Two friends begin at once, without a planned session. */
+function StartNow({ api, lang, onLang }) {
+  const t = TEXT[lang];
+  const navigate = useNavigate();
+  const [code, setCode] = useState(() => new URLSearchParams(window.location.search).get('code') ?? '');
+  const [asking, setAsking] = useState(code ? 'join' : null); // 'open' or 'join', once the student has chosen
+  const [track, setTrack] = useState('web');
+  const [pace, setPace] = useState('quick');
+  const { busy, error, run } = useAction();
+  const go = () => run(async () => {
+    const room = asking === 'join' ? await api.joinRoom(code.trim(), lang) : await api.openRoom(track, pace, lang);
+    rememberLang(room.id, lang);
+    navigate(withStudent(`/student/peer/${room.id}`));
+  });
+  const choose = (event, what) => { event.preventDefault(); setAsking(what); };
+
+  return (
+    <section className={`${card} space-y-4 border-2 !border-[#2554E8]`}>
+      <div>
+        <h2 className="font-display text-xl font-extrabold">{t.startTitle}</h2>
+        <p className="text-sm">{t.startIntro}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form className="space-y-3" onSubmit={(e) => choose(e, 'open')}>
+          <label className="block text-sm font-bold">{t.subjects}
+            <select value={track} onChange={(e) => setTrack(e.target.value)} className={field}>
+              <option value="web">Frontend + Backend</option>
+              <option value="data">Python + SQL</option>
+            </select>
+          </label>
+          <label className="block text-sm font-bold">{t.length}
+            <select value={pace} onChange={(e) => setPace(e.target.value)} className={field}>
+              {Object.entries(t.paces).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <button type="submit" className={primary}>{t.openRoom}</button>
+        </form>
+        <form className="space-y-3" onSubmit={(e) => choose(e, 'join')}>
+          <label className="block text-sm font-bold">{t.haveCode}
+            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} required minLength={4} maxLength={12} autoComplete="off" placeholder={t.code} className={`${field} font-mono`} />
+          </label>
+          <button type="submit" className={secondary}>{t.joinRoom}</button>
+        </form>
+      </div>
+      {error && <p role="alert" className={warning}>{error}</p>}
+      {asking && <Consent key={asking} lang={lang} onLang={onLang} busy={busy} onJoin={go} onCancel={() => setAsking(null)} yes={asking === 'join' ? t.joinRoom : t.openRoom} />}
+    </section>
+  );
+}
+
+function Consent({ lang, onLang, busy, onJoin, onCancel, yes }) {
   const t = TEXT[lang];
   const [agreed, setAgreed] = useState(false);
   const choose = (next) => { onLang(next); setAgreed(false); };
@@ -102,7 +154,7 @@ function Consent({ lang, onLang, busy, onJoin, onCancel }) {
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> {t.agree}
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={!agreed || busy} className={primary}>{t.confirmJoin}</button>
+        <button type="submit" disabled={!agreed || busy} className={primary}>{yes ?? t.confirmJoin}</button>
         <button type="button" onClick={onCancel} className={secondary}>{t.cancel}</button>
       </div>
     </form>

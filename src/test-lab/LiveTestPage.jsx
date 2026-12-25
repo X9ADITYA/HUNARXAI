@@ -5,6 +5,8 @@ import Walkthrough from './Walkthrough';
 import { createLog, startRecording } from './recorder';
 import { startLiveTest } from './api';
 import { preload } from './voice';
+import NextInJob from '../tests/NextInJob';
+import { percentOf } from '../tests/logic';
 
 const storedLang = () => {
   try { return JSON.parse(localStorage.getItem('benchwork_v2_lang')) === 'hi' ? 'hi' : 'en'; } catch { return 'en'; }
@@ -24,6 +26,7 @@ export default function LiveTestPage() {
   const recording = useRef(null);
   const selfView = useRef(null);
   const keepReader = useCallback((reader) => setFaceReader(() => reader), []);
+  const jobId = new URLSearchParams(window.location.search).get('job'); // taken for this job
   const hasMouse = window.matchMedia('(pointer: fine)').matches;
 
   useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream]);
@@ -158,7 +161,7 @@ export default function LiveTestPage() {
             <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="underline">
               {lang === 'en' ? 'हिंदी' : 'English'}
             </button>
-            <Link to="/student" className="underline">Back</Link>
+            <Link to="/student/tests" className="underline">Back</Link>
           </div>
         ) : null}
       </div>}
@@ -204,7 +207,7 @@ export default function LiveTestPage() {
       ) : (
         <div className="space-y-4">
           <h2 className="font-display text-xl font-extrabold">
-            {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} actions done in time
+            Your score: {percentOf(outcome.results)}% · {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} actions done in time
           </h2>
           <ul className="space-y-2">
             {outcome.results.map((r) => (
@@ -215,7 +218,8 @@ export default function LiveTestPage() {
             ))}
           </ul>
           <p className="text-sm">Checked and saved by the server. 3 of 4 passes the test. The automatic check of your recording takes a minute or two.</p>
-          <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Go to jobs and tests</Link>
+          {jobId && <NextInJob jobId={jobId} />}
+          <Link to="/student/tests" className="block font-bold text-[#2554E8] underline">See all tests and scores</Link>
           {outcome.videoUrl && (
             <>
               <video src={outcome.videoUrl} controls className="w-80 rounded-xl bg-black" />

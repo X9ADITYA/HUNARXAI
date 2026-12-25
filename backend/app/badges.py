@@ -5,6 +5,7 @@ Nothing is stored. A badge disappears by itself if a reviewer stops a test from 
 - A skill badge is one test: skill and level. Its id is the test's id. A higher level
   also covers the lower ones, so SQL level 2 is enough for a job that asks for level 1.
 - A count badge ("tests-2") is for passing that many different tests.
+- The discussion badge is for finishing a group discussion. The AI's percent there never decides it.
 """
 from typing import Any
 
@@ -12,6 +13,7 @@ from app.models import LiveTest
 
 COUNTS = ("clear", "cleared")  # review states in which a passed test can be used
 WAITING = ("processing", "needs_review")
+DISCUSSION = "discussion"
 SKILLS = {"sql": "SQL"}  # names that are not just a capital letter
 
 
@@ -27,6 +29,11 @@ def test_state(tests: list[LiveTest], pass_mark: int = 3) -> str:
     if any(t.review_status in WAITING for t in good):
         return "checking"
     return "not_passed"
+
+
+def test_states(tests: list[dict[str, Any]], rows: list[LiveTest], pass_mark: int = 3) -> dict[str, str]:
+    """Every test on its own; a higher level does not count for a lower one here."""
+    return {t["id"]: test_state([r for r in rows if r.test_id == t["id"]], pass_mark) for t in tests}
 
 
 def all_badges(tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -45,16 +52,24 @@ def all_badges(tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "title": {"en": f"{count} tests passed", "hi": f"{count} टेस्ट पास"},
             "about": {"en": f"Passed any {count} different tests", "hi": f"कोई भी {count} अलग टेस्ट पास किए"},
         })
+    badges.append({
+        "id": DISCUSSION, "kind": "discussion",
+        "title": {"en": "Group discussion", "hi": "ग्रुप डिस्कशन"},
+        "about": {"en": "Taught a topic to another student, live", "hi": "दूसरे छात्र को लाइव एक विषय पढ़ाया"},
+    })
     return badges
 
 
-def badge_states(tests: list[dict[str, Any]], rows: list[LiveTest], pass_mark: int = 3) -> dict[str, str]:
+def badge_states(tests: list[dict[str, Any]], rows: list[LiveTest], pass_mark: int = 3, discussion: str = "not_passed") -> dict[str, str]:
     """passed, checking or not_passed for every badge, for one student's tests."""
-    each = {t["id"]: test_state([r for r in rows if r.test_id == t["id"]], pass_mark) for t in tests}
+    each = test_states(tests, rows, pass_mark)
     passed = sum(state == "passed" for state in each.values())
     maybe = passed + sum(state == "checking" for state in each.values())
     states = {}
     for badge in all_badges(tests):
+        if badge["kind"] == "discussion":
+            states[badge["id"]] = discussion
+            continue
         if badge["kind"] == "count":
             enough, possible = passed >= badge["count"], maybe >= badge["count"]
         else:
@@ -69,5 +84,29 @@ def top_badges(tests: list[dict[str, Any]], states: dict[str, str]) -> list[str]
     best: dict[str, dict[str, Any]] = {}
     for badge in all_badges(tests):  # lowest first, so a later one is higher
         if states[badge["id"]] == "passed":
-            best[badge.get("skill", "count")] = badge
+            best[badge.get("skill", badge["kind"])] = badge
     return [badge["id"] for badge in best.values()]
+
+
+def tests_to_take(tests: list[dict[str, Any]], wanted: list[str], states: dict[str, str], each: dict[str, str]) -> list[str]:
+    """What a student still has to take for a job, in order: test ids, then the discussion.
+
+    A test that waits for its check is not asked for again, and one level covers the lower ones.
+    """
+    badges = {badge["id"]: badge for badge in all_badges(tests)}
+    missing = [badges[b] for b in wanted if b in badges and states.get(b, "not_passed") == "not_passed"]
+    highest: dict[str, dict[str, Any]] = {}
+    for badge in missing:
+        if badge["kind"] == "skill" and badge["level"] > highest.get(badge["skill"], {"level": 0})["level"]:
+            highest[badge["skill"]] = badge
+    take = [badge["id"] for badge in highest.values()]
+    count = max((badge["count"] for badge in missing if badge["kind"] == "count"), default=0)
+    ordered = sorted(tests, key=lambda t: (t["level"], t["skill"]))
+    have = sum(state != "not_passed" for state in each.values())
+    for test in ordered:
+        if have + len(take) >= count:
+            break
+        if each[test["id"]] == "not_passed" and test["id"] not in take:
+            take.append(test["id"])
+    take.sort(key=[t["id"] for t in ordered].index)
+    return take + [DISCUSSION] * any(badge["kind"] == "discussion" for badge in missing)

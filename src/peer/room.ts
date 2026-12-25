@@ -1,5 +1,6 @@
 // Runs one student's test: asks the server for the phase, keeps the call up, records and uploads.
 import { type PeerApi } from './api';
+import { createBoard, gzip } from './board';
 import { createCall, type Call, type Media } from './call';
 import { clockOffset, isSilent, LATE_MS, nextSeq, pieceMs, pollDelay, shouldRecord, VIDEO_LATE_MS, type Phase, type Room } from './logic';
 import { shrinkCamera, type SmallCamera, videoRecorder, voiceRecorder } from './recorder';
@@ -30,6 +31,10 @@ export function enterRoom({ api, sessionId, media, onChange }: {
   let videoPiece: { phase: number; seq: number } | null = null;
   let smallCamera: SmallCamera | null = null; // what the video recording sees
 
+  let quietSince = Date.now();
+  let traceSeq = { phase: -1, seq: -1 };
+  let wake = () => {};
+
   // The recording has its own copy of the microphone, so it continues while the call has no sound.
   const recordedMic = media.mic.clone();
   const voice = voiceRecorder();
@@ -40,6 +45,7 @@ export function enterRoom({ api, sessionId, media, onChange }: {
     room, offset, online, problem, muted, cameraProblem, micLost, done, uploads, videoPending,
     recording: { voice: Boolean(piece), video: Boolean(videoPiece) && Boolean(smallCamera) },
     camera: media.camera,
+    quietMs: muted ? 0 : Date.now() - quietSince,
     call: call && { state: call.state, since: call.since, remote: call.remote, partner: call.partner },
   });
   const emit = () => { if (!stopped) onChange(view()); };
@@ -56,6 +62,35 @@ export function enterRoom({ api, sessionId, media, onChange }: {
     turn: () => queue.idle(),
     onChange: ({ pending }) => { videoPending = pending; emit(); },
   });
+
+  const traceQueue = createUploads({
+    put: (p) => api.trace(sessionId, p.phase, p.seq, p.blob),
+    now, wait,
+    turn: () => queue.idle(),
+    onChange: () => {},
+  });
+  let packing: Promise<unknown> = Promise.resolve();
+  const board = createBoard({
+    now,
+    send: (text) => call?.sendBoard(text),
+    save(phase, events) {
+      const seq = nextSeq(phase.startsAt, now(), traceSeq.phase === phase.index ? traceSeq.seq : -1);
+      traceSeq = { phase: phase.index, seq };
+      packing = packing.then(async () => {
+        traceQueue.add({ phase: phase.index, seq, blob: await gzip(events), until: Date.parse(phase.endsAt) + VIDEO_LATE_MS });
+      }).catch((error) => console.error('The board log was not saved:', error));
+    },
+  });
+
+  // Hears whether the student speaks, so the moderator can say something when it is quiet.
+  const ear = new AudioContext();
+  const listening = ear.createAnalyser();
+  ear.createMediaStreamSource(new MediaStream([recordedMic])).connect(listening);
+  const samples = new Uint8Array(listening.fftSize);
+  const earTimer = setInterval(() => {
+    listening.getByteTimeDomainData(samples);
+    if (samples.some((v) => Math.abs(v - 128) > 6)) quietSince = Date.now();
+  }, 300);
 
   function applySound() {
     recordedMic.enabled = !muted;
@@ -156,6 +191,8 @@ export function enterRoom({ api, sessionId, media, onChange }: {
           return api.signal(sessionId, kind, data);
         }, 3, 700),
         onChange: emit,
+        onBoard: (text) => (text === 'next' ? wake() : board.receive(text)),
+        onBoardOpen: () => board.resend(),
       });
       call = controller;
       controller.greet();
@@ -172,7 +209,9 @@ export function enterRoom({ api, sessionId, media, onChange }: {
         if (stopped) return;
         offset = clockOffset(next.serverNow, sentAt, Date.now());
         after = Math.max(after, ...next.signals.map((s) => s.id));
+        if (next.phase?.index !== room?.phase?.index) quietSince = Date.now();
         room = next;
+        board.begin(next.status === 'live' ? next.phase : null);
         online = true;
         problem = '';
         if (next.status === 'live' && next.phase) connect(next);
@@ -186,13 +225,16 @@ export function enterRoom({ api, sessionId, media, onChange }: {
       record();
       emit();
       if (room?.status === 'finished' || room?.status === 'not_matched') break;
-      await wait(pollDelay(room?.phase?.endsAt ?? (room?.status === 'waiting' ? room.startsAt : null), now()));
+      await Promise.race([new Promise<void>((resolve) => { wake = resolve; }), wait(pollDelay(room?.phase?.endsAt ?? (room?.status === 'waiting' ? room.startsAt : null), now()))]);
     }
     if (!stopped) await close();
   }
 
   /** Ends the call and the recording; the last pieces still go up. */
   async function close() {
+    board.begin(null);
+    clearInterval(earTimer);
+    ear.close();
     call?.close();
     call = null;
     piece = null;
@@ -203,6 +245,8 @@ export function enterRoom({ api, sessionId, media, onChange }: {
     await queue.idle();
     done = true;
     emit();
+    await packing;
+    await traceQueue.idle();
     await videoQueue.idle();
     window.removeEventListener('beforeunload', ask);
     window.removeEventListener('pagehide', bye);
@@ -220,6 +264,15 @@ export function enterRoom({ api, sessionId, media, onChange }: {
 
   return {
     view,
+    board,
+    /** In a friends' room: this student wants the next step, or ends the test. */
+    async goOn(end = false) {
+      const phase = room?.phase;
+      if (!phase) return;
+      const { moved } = await api.next(sessionId, phase.index, end);
+      if (moved) call?.sendBoard('next');
+      wake();
+    },
     setMuted(value: boolean) {
       muted = value;
       applySound();

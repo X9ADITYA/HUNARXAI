@@ -125,9 +125,9 @@ def test_the_list_counts_each_kind_of_work(panel):
     assert set(rows) == {person[1] for person in PEOPLE}
     last = rows[CODE].pop("lastActiveAt")
     assert last.endswith("Z")
-    assert rows[CODE] == {"candidateCode": CODE, "attempts": 3, "liveTests": 6, "peerSessions": 1, "passed": 3, "needsReview": 2}
+    assert rows[CODE] == {"candidateCode": CODE, "attempts": 3, "liveTests": 6, "peerSessions": 1, "passed": 3, "needsReview": 2, "analysed": False, "score": None}
     assert rows["C-2B4N"]["peerSessions"] == 1
-    assert rows["C-8M9P"] == {"candidateCode": "C-8M9P", "attempts": 0, "liveTests": 0, "peerSessions": 0, "passed": 0, "needsReview": 0, "lastActiveAt": None}
+    assert rows["C-8M9P"] == {"candidateCode": "C-8M9P", "attempts": 0, "liveTests": 0, "peerSessions": 0, "passed": 0, "needsReview": 0, "lastActiveAt": None, "analysed": False, "score": None}
 
 
 def test_the_list_asks_the_database_the_same_number_of_times_for_any_number_of_students(panel):
@@ -158,12 +158,12 @@ def test_one_student_shows_every_test(panel):
     assert [(a["number"], a["status"], a["total"], len(a["breakdown"])) for a in student["attempts"]] == [(2, "passed", 74, 1), (1, "in_progress", None, 0)]
     assert set(student["attempts"][0]) == {"id", "roleId", "number", "status", "startedAt", "total", "breakdown"}
     test = student["liveTests"][0]
-    assert set(test) == {"id", "testId", "createdAt", "finishedAt", "done", "of", "passed", "reviewStatus", "aiReviewed", "flags", "reviewNote", "results", "hasRecording"}
+    assert set(test) == {"id", "testId", "createdAt", "finishedAt", "done", "of", "passed", "reviewStatus", "aiReviewed", "flags", "reviewNote", "results", "hasRecording", "score"}
     assert (test["done"], test["of"], test["passed"], test["reviewNote"], test["hasRecording"]) == (3, 4, True, "Looked fine.", False)
     assert test["results"][0] == {"id": "s0", "prompt": STEPS[0]["prompt"], "passed": True, "seconds": 3.5, "repeats": 1}
     assert test["results"][3]["passed"] is False
     taught = student["peer"][0]
-    assert set(taught) == {"sessionId", "track", "startsAt", "pace", "status", "report", "audio", "video"}
+    assert set(taught) == {"sessionId", "track", "startsAt", "pace", "status", "report", "audio", "video", "score"}
     assert (taught["sessionId"], taught["track"], [a["phase"] for a in taught["audio"]], [v["phase"] for v in taught["video"]]) == (session_id, "web", [1], [1])
     others = panel.get("students/C-2B4N").json()["peer"][0]
     assert others["audio"] == others["video"] == []
@@ -265,3 +265,23 @@ def test_a_peer_recheck_needs_a_group(panel):
     root = panel.world.session(["student-a"])
     assert panel.get(f"students/{CODE}").json()["peer"][0]["status"] == "none"
     assert panel.post(f"peer-sessions{root}/students/{CODE}/recheck").json()["error"]["code"] == "WRONG_STATE"
+
+
+def test_analysis_scores_the_best_try_of_each_test(world, monkeypatch):  # noqa: F811
+    made, sent = Admin(world), []
+
+    def integrity(path, payload, timeout=10):
+        sent.append(payload)
+        return {"summary": "Good with SQL.", "strengths": ["Joins"], "toPractise": [], "aiReviewed": True}
+
+    monkeypatch.setattr(admin, "integrity_post_sync", integrity)
+    assert made.post(f"students/{CODE}/analysis").status_code == 409  # nothing to analyse
+    made.live_test(1, passed=2)
+    made.live_test(2, passed=3)
+    made.live_test(3, passed=4, status="confirmed")  # a reviewer said it does not count
+    reply = made.post(f"students/{CODE}/analysis").json()
+    assert reply["score"] == 75 and reply["summary"] == "Good with SQL."
+    assert CODE not in str(sent) and "flag" not in str(sent).lower()
+    listed = {s["candidateCode"]: s for s in made.get("students").json()["students"]}
+    assert listed[CODE]["score"] == 75 and made.get(f"students/{CODE}").json()["analysis"]["score"] == 75
+    assert made.post(f"students/{CODE}/analysis", who="student-a").status_code == 403

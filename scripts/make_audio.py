@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "integrity"))
 import config  # noqa: E402
 import livetest  # noqa: E402
+import peer_bank  # noqa: E402
 
 FOLDER = ROOT / "public" / "audio"
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -42,6 +43,8 @@ def sentences() -> set:
     """Every (language, text) a student can hear."""
     found = set()
     prompts = list(json.loads((ROOT / "src/test-lab/checks.json").read_text(encoding="utf-8")).values())
+    prompts += json.loads((ROOT / "src/peer/moderator.json").read_text(encoding="utf-8")).values()
+    prompts += [item["question"] for banks in peer_bank.BANK.values() for bank in banks for item in bank]
     for item in livetest.catalog():
         for seed in range(200):  # enough to meet every random choice
             prompts += [s["prompt"] for s in livetest.generate(str(seed), item["id"])["public"]["steps"]]

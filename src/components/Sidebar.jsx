@@ -4,7 +4,6 @@ import {
   Briefcase,
   Building2,
   ClipboardCheck,
-  Code2,
   Compass,
   FileCheck2,
   LayoutDashboard,
@@ -16,8 +15,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
-  Users,
-  Video,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ASSETS } from '../data/platformData';
@@ -40,8 +37,8 @@ export function Sidebar({
 }) {
   const studentPrimary = [
     { id: 'explore', label: t.navExplore, icon: Compass },
-    { id: 'entry-test', label: t.navEntryTest, icon: ClipboardCheck, badge: '25m', badgeTone: 'coral' },
-    { id: 'final-lab', label: t.navFinalLab, icon: Code2, badge: 'Lab', badgeTone: 'cobalt' },
+    { id: 'tests', label: t.navTests, icon: ClipboardCheck },
+    { id: 'jobs', label: t.navJobs, icon: Building2 },
     { id: 'learning', label: t.navLearning, icon: BookOpen, badge: 'Free', badgeTone: 'emerald' },
     { id: 'applications', label: t.navApplications, icon: Briefcase, count: applicationCount },
     { id: 'saved', label: t.navSaved, icon: Bookmark, count: savedCount },
@@ -58,7 +55,6 @@ export function Sidebar({
     { id: 'company-board', label: t.navCompanyBoard, icon: Scale, badge: 'Demo', badgeTone: 'cobalt' },
     { id: 'company-config', label: t.navRoleConfig, icon: Building2 },
     { id: 'explore', label: t.navExplore, icon: Compass },
-    { id: 'final-lab', label: t.navFinalLab, icon: Code2 },
   ];
 
   const reviewerPrimary = [
@@ -179,30 +175,6 @@ export function Sidebar({
         {workspaceRole === 'student' && (
           <>
             {renderGroup(t.workspaceLabel, studentPrimary)}
-            <Link
-              to="/student/live-test"
-              title="Live code test"
-              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-bold text-white bg-[#2554E8] hover:bg-[#1B3FB8] whitespace-nowrap"
-            >
-              <Video className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden md:inline">Live code test</span>
-            </Link>
-            <Link
-              to="/student/jobs"
-              title="Jobs and tests"
-              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#2554E8] dark:text-[#89AEFF] whitespace-nowrap"
-            >
-              <Briefcase className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden md:inline">Jobs and tests</span>
-            </Link>
-            <Link
-              to="/student/peer"
-              title="Peer teaching test"
-              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#2554E8] dark:text-[#89AEFF] whitespace-nowrap"
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden md:inline">Peer teaching test</span>
-            </Link>
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
               {renderGroup('My Blind ID · C-104', studentAccount)}
             </div>

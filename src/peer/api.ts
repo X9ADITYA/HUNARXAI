@@ -53,6 +53,12 @@ export function peerApi(token: string) {
   return {
     sessions: (): Promise<{ serverNow: string; sessions: Session[] }> => send('/api/peer/sessions', { headers: auth }),
     join: (id: string, lang: Lang): Promise<Session> => post(`${root(id)}/join`, { consent: true, lang }),
+    openRoom: (track: string, pace: string, lang: Lang): Promise<Session> => post('/api/peer/rooms', { track, pace, consent: true, lang }),
+    joinRoom: (code: string, lang: Lang): Promise<Session> => post('/api/peer/rooms/join', { code, consent: true, lang }),
+    /** In a friends' room: go on to the next step, or end the test. */
+    next: (id: string, phase: number, end: boolean): Promise<{ moved: boolean }> => post(`${root(id)}/next`, { phase, end }, 8000),
+    trace: (id: string, phase: number, seq: number, file: Blob) =>
+      send(`${root(id)}/trace/${phase}/${seq}`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/gzip' }, body: file }),
     leave: (id: string): Promise<Session> => post(`${root(id)}/leave`, {}),
     room: (id: string, after: number): Promise<Room> => post(`${root(id)}/room`, { after }, 6000),
     signal: (id: string, kind: Signal['kind'], data: string, keepalive = false): Promise<{ id: number }> =>

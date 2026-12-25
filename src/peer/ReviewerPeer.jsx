@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RolePage, card, field, primary, secondary, useAction } from '../hiring/common';
+import BoardReplay from './BoardReplay';
 import Recordings from './Recordings';
 import ReportView from './ReportView';
 import { whenText } from './logic';
@@ -101,6 +102,7 @@ function Reports({ id, call }) {
           <div className="mt-3 space-y-4">
             {s.report && <ReportView report={s.report} lang="en" />}
             <Recordings call={call} audio={s.audio} video={s.video} />
+            {s.group != null && <BoardReplay call={call} sessionId={id} code={s.candidateCode} />}
           </div>
         </details>
       ))}

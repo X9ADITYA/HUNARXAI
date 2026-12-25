@@ -66,6 +66,28 @@ def build_plan(start: datetime, pace: str, size: int) -> list[dict[str, Any]]:
     return plan
 
 
+def end_early(plan: list[dict[str, Any]], index: int, now: datetime, *, everything: bool = False) -> list[dict[str, Any]]:
+    """A new plan in which this phase ends now, and the later ones start sooner (or not at all)."""
+    saved = ends(plan[index]) - now
+    changed = [dict(phase) for phase in plan]
+    changed[index]["endsAt"] = now.isoformat()
+    for phase in changed[index + 1:]:
+        begin, end = (now, now) if everything else (starts(phase) - saved, ends(phase) - saved)
+        phase.update(startsAt=begin.isoformat(), endsAt=end.isoformat())
+    return changed
+
+
+def may_end(phase: dict[str, Any], slot: int) -> set[int]:
+    """Who has to agree before the phase ends early: the one whose turn it is, or both."""
+    pair = pair_of(phase["round"], slot)
+    teacher = teacher_of(phase, slot)
+    if phase["kind"] == "teach":
+        return {teacher}
+    if phase["kind"] == "doubts":
+        return set(pair) - {teacher}
+    return set(pair)
+
+
 def starts(phase: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(phase["startsAt"])
 

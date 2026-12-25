@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Candidates from './Candidates';
+import Notifications from './Notifications';
 import { Badge, RolePage, WORK_TYPES, card, field, jobLine, primary, secondary, useAction } from './common';
 
 const EMPTY = { title: '', company: '', description: '', location: '', workType: 'full_time', pay: '' };
@@ -16,6 +17,7 @@ function Employer({ call }) {
   const [badges, setBadges] = useState([]);
   const [jobs, setJobs] = useState(null);
   const [posting, setPosting] = useState(false);
+  const [shown, setShown] = useState({}); // the job opened from a notification
   const { busy, error, run } = useAction();
   const load = useCallback(() => run(async () => {
     const [all, mine] = await Promise.all([call('/api/hiring/badges'), call('/api/hiring/jobs')]);
@@ -23,6 +25,12 @@ function Employer({ call }) {
     setJobs(mine);
   }), [call, run]);
   useEffect(() => { load(); }, [load]);
+
+  const refreshJobs = () => call('/api/hiring/jobs').then(setJobs, (e) => console.error('Jobs not refreshed:', e.message));
+  const showJob = (id) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    setShown((old) => ({ id, times: (old.times ?? 0) + 1 }));
+  };
 
   const setOpen = (job, open) => run(async () => {
     const saved = await call(`/api/hiring/jobs/${job.id}/status`, { open });
@@ -32,6 +40,7 @@ function Employer({ call }) {
   if (!jobs) return <p role="status">{error || 'Loading…'}</p>;
   return (
     <div className="space-y-4">
+      <Notifications call={call} onNew={refreshJobs} onOpen={showJob} />
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {posting || !jobs.length ? (
         <JobForm
@@ -44,7 +53,7 @@ function Employer({ call }) {
         <button type="button" onClick={() => setPosting(true)} className={primary}>Post a job</button>
       )}
       {jobs.map((job) => (
-        <article key={job.id} className={`${card} space-y-3`}>
+        <article key={job.id} id={job.id} className={`${card} scroll-mt-4 space-y-3`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>
@@ -58,7 +67,7 @@ function Employer({ call }) {
             <span>Asks for</span>
             {job.badges.map((id) => <Badge key={id} badge={badges.find((b) => b.id === id)} />)}
           </div>
-          <Candidates job={job} call={call} badges={badges} />
+          <Candidates job={job} call={call} badges={badges} openedAt={shown.id === job.id ? shown.times : 0} />
         </article>
       ))}
     </div>

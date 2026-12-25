@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { card } from '../hiring/common';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { card, secondary } from '../hiring/common';
+import NextInJob from '../tests/NextInJob';
 import LiveCall from './LiveCall';
 import MicCheck from './MicCheck';
-import PeerShell, { link, storedLang, useServerNow, warning, withStudent } from './PeerShell';
+import PeerShell, { jobOf, link, storedLang, useServerNow, warning, withStudent } from './PeerShell';
 import ReportView from './ReportView';
 import { clock, clockOffset, msLeft, whenText } from './logic';
 import { canRunTest } from './recorder';
@@ -27,6 +28,7 @@ function RoomPage({ api, sessionId, lang, onLive }) {
   const [error, setError] = useState('');
   const [control, setControl] = useState(null);
   const [view, setView] = useState(null);
+  const navigate = useNavigate();
   const seen = useRef(null); // the room's status, asked once because asking also marks the student present
   const live = view?.room?.status === 'live';
 
@@ -62,6 +64,7 @@ function RoomPage({ api, sessionId, lang, onLive }) {
     setControl(room);
   };
 
+  const job = jobOf() && <NextInJob jobId={jobOf()} />;
   const all = <Link to={withStudent('/student/peer')} className={link}>{t.toSessions}</Link>;
 
   if (!control) {
@@ -70,12 +73,12 @@ function RoomPage({ api, sessionId, lang, onLive }) {
     if (!session) return <div className="space-y-3"><p>{t.notFound}</p>{all}</div>;
     if (!session.joined) return <div className="space-y-3"><p>{t.notJoined}</p>{all}</div>;
     if (found.ended === 'not_matched') return <NotMatched t={t} all={all} />;
-    if (found.ended) return <><Report api={api} sessionId={sessionId} lang={lang} />{all}</>;
+    if (found.ended) return <><Report api={api} sessionId={sessionId} lang={lang} />{job}{all}</>;
     if (session.status === 'upcoming') {
       return <div className="space-y-3"><p>{t.notOpen} {t.opens}</p><p>{t.startsAt}: <b>{whenText(session.startsAt, lang)}</b></p>{all}</div>;
     }
     if (!canRunTest()) return <p role="alert" className={warning}>{t.badBrowser}</p>;
-    return <MicCheck lang={lang} note={<StartNote t={t} startsAt={session.startsAt} offset={offset} />} onReady={enter} />;
+    return <MicCheck lang={lang} note={session.roomCode && session.status === 'open' ? <p className="font-bold">{t.startsWithFriend}</p> : <StartNote t={t} startsAt={session.startsAt} offset={offset} />} onReady={enter} />;
   }
 
   const { room } = view;
@@ -85,7 +88,7 @@ function RoomPage({ api, sessionId, lang, onLive }) {
     </p>
   );
   if (live) return <>{trouble}<LiveCall view={view} control={control} lang={lang} /></>;
-  if (!room || room.status === 'waiting') return <>{trouble}<Waiting t={t} room={room} offset={view.offset} /></>;
+  if (!room || room.status === 'waiting') return <>{trouble}<Waiting t={t} room={room} offset={view.offset} onLeave={() => navigate(withStudent('/student/peer'))} /></>;
   if (room.status === 'not_matched') return <NotMatched t={t} all={all} />;
   return (
     <div className="space-y-4">
@@ -94,6 +97,7 @@ function RoomPage({ api, sessionId, lang, onLive }) {
       {view.uploads.lost > 0 && <p role="alert" className={warning}>{t.lost(view.uploads.lost)}</p>}
       {view.done && view.videoPending > 0 && <p role="status" className="font-bold">{t.sendingVideo(view.videoPending)}</p>}
       {view.done && <Report api={api} sessionId={sessionId} lang={lang} />}
+      {view.done && job}
       {view.done && all}
     </div>
   );
@@ -104,14 +108,34 @@ function StartNote({ t, startsAt, offset }) {
   return <p className="font-bold">{left ? <>{t.startingIn} <span role="timer">{clock(left)}</span>. {t.enterBefore}</> : t.running}</p>;
 }
 
-function Waiting({ t, room, offset }) {
+function Waiting({ t, room, offset, onLeave }) {
   const now = useServerNow(offset);
   const left = room ? msLeft(room.startsAt, now) : 0;
+  if (room?.roomCode && left > 60_000) return <Friend t={t} code={room.roomCode} onLeave={onLeave} />; // far away until both are in
   return (
     <section className={`${card} space-y-2 py-10 text-center`}>
       <h2 className="font-display text-xl font-extrabold">{t.waitingTitle}</h2>
       {left > 0 ? <p>{t.startingIn}<br /><b role="timer" className="font-mono text-4xl">{clock(left)}</b></p> : <p role="status">{room ? t.pairing : t.loading}</p>}
       {room && <p role="status">{t.here(room.checkedIn)}</p>}
+    </section>
+  );
+}
+
+function Friend({ t, code, onLeave }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/student/peer?code=${code}`;
+  const copy = () => navigator.clipboard.writeText(url).then(() => setCopied(true), () => setCopied(false));
+  return (
+    <section className={`${card} space-y-3 py-8 text-center`}>
+      <h2 role="status" className="font-display text-xl font-extrabold">{t.waitingFriend}</h2>
+      <p>{t.shareCode}</p>
+      <p className="font-mono text-4xl font-extrabold tracking-widest">{code}</p>
+      <p className="break-all text-sm">{url}</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" onClick={copy} className={secondary}>{copied ? t.copied : t.copyLink}</button>
+        <button type="button" onClick={onLeave} className="min-h-11 px-3 text-sm underline">{t.leaveRoom}</button>
+      </div>
+      <p className="text-sm">{t.startsWithFriend}</p>
     </section>
   );
 }

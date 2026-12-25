@@ -59,6 +59,8 @@ def _fake_peer(path: str, payload: dict[str, Any]) -> dict[str, Any]:
 def _fake_response(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     if path.startswith("/integrity/peer/"):
         return _fake_peer(path, payload or {})
+    if path == "/integrity/student/analysis":
+        return {"summary": "Not analysed.", "strengths": [], "toPractise": [], "aiReviewed": False}
     if path in {"/integrity/run", "/integrity/practice-run"}:
         return _fake_result()
     if path == "/integrity/tasks":

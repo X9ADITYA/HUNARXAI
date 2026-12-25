@@ -1,13 +1,13 @@
 // The admin panel: every student's tests, scores and recordings, by candidate code.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { RolePage, card, field, useAction } from '../hiring/common';
+import { RolePage, card, field, secondary, useAction } from '../hiring/common';
 import StudentPage from './StudentPage';
-import { FILTERS, dateText, plural, visibleStudents } from './logic';
+import { FILTERS, SORTS, dateText, hasTests, plural, visibleStudents } from './logic';
 
 export default function AdminPage() {
   const { candidateCode } = useParams();
-  const [view, setView] = useState({ search: '', filter: 'all', newestFirst: true }); // kept while a student is open
+  const [view, setView] = useState({ search: '', filter: 'all', sort: 'new' }); // kept while a student is open
   return (
     <RolePage role="reviewer" demoUser="reviewer-1" title={candidateCode ? `Student ${candidateCode}` : 'Students'}>
       {(call) => (
@@ -41,10 +41,9 @@ function Students({ call, view, setView }) {
         <label className="text-sm font-bold">Search by code
           <input type="search" value={view.search} onChange={(e) => setView({ ...view, search: e.target.value })} placeholder="C-7K2M" className={field} />
         </label>
-        <label className="text-sm font-bold">Sort by last activity
-          <select value={view.newestFirst ? 'new' : 'old'} onChange={(e) => setView({ ...view, newestFirst: e.target.value === 'new' })} className={field}>
-            <option value="new">Newest first</option>
-            <option value="old">Oldest first</option>
+        <label className="text-sm font-bold">Sort by
+          <select value={view.sort} onChange={(e) => setView({ ...view, sort: e.target.value })} className={field}>
+            {Object.entries(SORTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
       </div>
@@ -56,6 +55,7 @@ function Students({ call, view, setView }) {
           </button>
         ))}
       </div>
+      {students && <AnalyseAll students={students.filter(hasTests)} call={call} onDone={load} />}
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {!students && !error && <p role="status">Loading…</p>}
       {students && (
@@ -74,6 +74,7 @@ function Students({ call, view, setView }) {
                 {plural(s.attempts, 'main test')} · {plural(s.liveTests, 'live test')} · {plural(s.peerSessions, 'peer session')}
               </span>
               <span className="flex flex-wrap items-center gap-2 text-sm">
+                {s.analysed && s.score != null ? <b className="rounded-full bg-[#EBF1FF] px-2 py-0.5 text-[#1B3FB8]">Score {s.score}</b> : <span className="opacity-70">Not analysed</span>}
                 {s.needsReview > 0 && <b className="rounded-full bg-[#FFF3DC] px-2 py-0.5 text-[#8A5A00]">{s.needsReview} to review</b>}
                 {s.passed > 0 && <b className="rounded-full bg-[#E2F7EE] px-2 py-0.5 text-[#0B7A55]">{s.passed} passed</b>}
                 <span className="opacity-70">{s.lastActiveAt ? dateText(s.lastActiveAt) : 'No activity yet'}</span>
@@ -83,6 +84,44 @@ function Students({ call, view, setView }) {
         ))}
       </ul>
       <button type="button" disabled={busy} onClick={load} className="min-h-11 text-sm underline">{busy && students ? 'Refreshing…' : 'Refresh'}</button>
+    </div>
+  );
+}
+
+/** One student at a time, so the AI service is not flooded. */
+function AnalyseAll({ students, call, onDone }) {
+  const [at, setAt] = useState(null); // how many are finished, while it runs
+  const [result, setResult] = useState('');
+  const stopped = useRef(false);
+  useEffect(() => () => { stopped.current = true; }, []);
+
+  const start = async () => {
+    stopped.current = false;
+    setResult('');
+    let scored = 0;
+    let tried = 0;
+    let problem = '';
+    for (const { candidateCode } of students) {
+      if (stopped.current) break;
+      setAt(tried);
+      try {
+        await call(`/api/admin/students/${encodeURIComponent(candidateCode)}/analysis`, {});
+        scored++;
+      } catch (failure) {
+        problem = `${candidateCode}: ${failure.message}`; // often a student without a finished test
+      }
+      tried++;
+    }
+    setAt(null);
+    setResult(`${plural(scored, 'student')} analysed${tried > scored ? `, ${tried - scored} not. Last reason: ${problem}` : '.'}`);
+    onDone();
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      {at === null ? <button type="button" disabled={!students.length} onClick={start} className={secondary}>Analyse all students with tests ({students.length})</button>
+        : <button type="button" onClick={() => { stopped.current = true; }} className={secondary}>Stop after this one</button>}
+      <p role="status">{at === null ? result : `Analysing ${at + 1} of ${students.length}…`}</p>
     </div>
   );
 }

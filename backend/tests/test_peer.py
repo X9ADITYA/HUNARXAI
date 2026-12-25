@@ -497,3 +497,103 @@ def test_seven_students_make_a_four_a_pair_and_one_left(world):
         assert [len(g.plan) for g in db.scalars(select(PeerGroup).order_by(PeerGroup.number))] == [14, 7]
         assert [m.slot for m in db.scalars(select(PeerMember).order_by(PeerMember.id))] == [0, 1, 2, 3, 0, 1, None]
         assert db.scalar(select(func.count()).select_from(PeerAudio)) == 0
+
+
+# ---- A room two friends start themselves ----
+
+
+def friends(world, pace="quick"):
+    made = world.client.post("/api/peer/rooms", headers=world.heads["student-a"],
+                             json={"track": "web", "pace": pace, "consent": True, "lang": "en"}).json()
+    world.root = "/" + made["id"]
+    code = made["roomCode"]
+    joined = world.client.post("/api/peer/rooms/join", headers=world.heads["student-b"],
+                               json={"code": code.lower(), "consent": True, "lang": "hi"})
+    assert joined.status_code == 200, joined.text
+    return code
+
+
+def begin(world):
+    friends(world)
+    assert world.room("student-a")["status"] == "waiting"  # alone, so nothing starts
+    world.now += timedelta(minutes=30)
+    world.room("student-a")
+    assert world.room("student-b")["status"] == "waiting"
+    world.now += timedelta(seconds=5)
+    world.room("student-b")
+    return world.room("student-a")
+
+
+def test_a_room_starts_when_both_friends_are_in(world):
+    live = begin(world)
+    assert live["status"] == "live" and live["phase"]["kind"] == "prepare" and live["phase"]["rounds"] == 1
+    assert world.room("student-b")["partner"]["slot"] == 0
+
+
+def test_a_room_is_private_and_takes_two(world):
+    code = friends(world)
+    listed = [s["id"] for s in world.get("student-c", "sessions").json()["sessions"]]
+    assert world.root[1:] not in listed
+    third = world.client.post("/api/peer/rooms/join", headers=world.heads["student-c"], json={"code": code, "consent": True, "lang": "en"})
+    assert third.status_code == 409
+    wrong = world.client.post("/api/peer/rooms/join", headers=world.heads["student-c"], json={"code": "ZZZZZZ", "consent": True, "lang": "en"})
+    assert wrong.status_code == 404
+
+
+def test_friends_can_leave_and_come_back(world):
+    begin(world)
+    code = next(s["roomCode"] for s in world.get("student-b", "sessions").json()["sessions"] if s["id"] == world.root[1:])
+    world.now += timedelta(seconds=20)
+    back = world.client.post("/api/peer/rooms/join", headers=world.heads["student-b"], json={"code": code, "consent": True, "lang": "en"})
+    assert back.status_code == 200 and world.room("student-b")["status"] == "live"
+
+
+def test_going_on_early_needs_whose_turn_it_is(world):
+    begin(world)
+
+    def press(who, phase, **more):
+        return world.post(who, world.root + "/next", {"phase": phase, **more}).json()
+
+    assert press("student-a", 0) == {"moved": False}
+    assert world.room("student-b")["phase"]["ready"] == [0]
+    assert press("student-b", 0) == {"moved": True}
+    assert world.room("student-a")["phase"]["kind"] == "teach"
+    assert press("student-a", 0) == {"moved": False}  # a late click
+    assert press("student-b", 1) == {"moved": False}  # only the one who teaches
+    assert press("student-a", 1) == {"moved": True}
+    assert press("student-b", 2) == {"moved": True}  # no more doubts
+    phase = world.room("student-a")["phase"]
+    assert (phase["index"], phase["kind"], phase["youTeach"]) == (3, "teach", False)
+    assert press("student-a", 3, end=True) == {"moved": True}
+    assert world.room("student-b")["status"] == "finished"
+    listed = {s["id"]: s for s in world.get("student-a", "sessions").json()["sessions"]}
+    assert listed[world.root[1:]]["status"] == "over"
+
+
+def test_a_planned_session_cannot_be_hurried(world):
+    world.live(["student-a", "student-b"])
+    assert world.post("student-a", world.root + "/next", {"phase": 0}).status_code == 409
+
+
+def test_the_board_log_is_kept_and_played_again(world):
+    import gzip
+    import json
+
+    world.live(["student-a", "student-b"])
+    world.go(1, 5)
+    url = f"/api/peer/sessions{world.root}/trace/1/0"
+
+    def put(who, data, url=url):
+        return world.client.put(url, headers={**world.heads[who], "Content-Type": "application/gzip"}, content=data)
+
+    events = [["p", 100, 0, 3.5, 2.0], ["h", 900, 1, 4, 20]]
+    for _ in range(2):
+        assert put("student-a", gzip.compress(json.dumps(events).encode())).status_code == 200
+    assert put("student-b", gzip.compress(b'[["p", 50, 0, 1, 1]]')).status_code == 200
+    for bad in (b"plain", gzip.compress(b'{"a": 1}'), gzip.compress(b'[["p", "x"]]'), gzip.compress(b"[" + b" " * 2_000_000 + b"]")):
+        assert put("student-a", bad).status_code == 422
+    assert put("student-a", gzip.compress(b"[]"), url.replace("/1/0", "/0/0")).status_code == 409
+    assert world.get("student-a", f"sessions{world.root}/board/C-7K2M").status_code == 403
+    part = world.get("reviewer-1", f"sessions{world.root}/board/C-7K2M").json()["parts"][0]
+    assert [e[1:3] for e in part["events"]] == [["p", 50], ["p", 100], ["h", 900]]
+    assert part["teacher"] == "C-7K2M" and part["card"]["title"]

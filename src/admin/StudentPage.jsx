@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { card, primary, secondary, testName, useAction } from '../hiring/common';
+import BoardReplay from '../peer/BoardReplay';
 import Recordings from '../peer/Recordings';
 import ReportView from '../peer/ReportView';
 import { dateText, mayRecheck } from './logic';
@@ -55,6 +56,7 @@ export default function StudentPage({ code, call }) {
       {!student && error && <button type="button" disabled={busy} onClick={() => run(load)} className={`${secondary} block`}>Try again</button>}
       {student && (
         <>
+          <Analysis analysis={student.analysis} catalog={catalog} onRun={() => again(`/api/admin/students/${encodeURIComponent(code)}/analysis`)} />
           <Section title="Main test" empty="This student has not taken the main test." items={student.attempts}>
             {(attempt) => <Attempt key={attempt.id} attempt={attempt} />}
           </Section>
@@ -68,6 +70,35 @@ export default function StudentPage({ code, call }) {
         </>
       )}
     </div>
+  );
+}
+
+function Analysis({ analysis, catalog, onRun }) {
+  const { busy, error, run } = useAction();
+  const list = (title, lines) => lines.length > 0 && (
+    <div>
+      <h3 className="font-bold">{title}</h3>
+      <ul className="list-disc pl-5">{lines.map((line, n) => <li key={n}>{line}</li>)}</ul>
+    </div>
+  );
+  return (
+    <section aria-label="AI analysis" className={`${card} space-y-3 text-sm`}>
+      <h2 className="font-display text-xl font-extrabold">AI analysis</h2>
+      {analysis ? (
+        <>
+          {analysis.score != null && <p><b className="font-display text-3xl font-extrabold">{analysis.score}</b> of 100</p>}
+          <p className="text-base">{analysis.summary}</p>
+          {!analysis.aiReviewed && <p className="font-bold text-[#8A5A00]">The AI was not available, so this text only repeats the numbers. You can run it again.</p>}
+          {list('Strengths', analysis.strengths)}
+          {list('To practise', analysis.toPractise)}
+          <p>Based on: {analysis.basedOn.map((item) => `${item.name === 'discussion' ? 'Group discussion' : testName(catalog, item.name)} ${item.score}%`).join(' · ')}</p>
+          <p className="opacity-70">{dateText(analysis.at)}</p>
+        </>
+      ) : <p>Not analysed yet.</p>}
+      <p className="opacity-70">The score is the average of the best result in each test. The AI only writes the text.</p>
+      <button type="button" disabled={busy} onClick={() => run(onRun)} className={analysis ? secondary : primary}>{busy ? 'Analysing…' : analysis ? 'Run again' : 'Run AI analysis'}</button>
+      {error && <p role="alert" className={problem}>{error}</p>}
+    </section>
   );
 }
 
@@ -112,7 +143,7 @@ function LiveTest({ test, name, call, onAgain }) {
   return (
     <article className={`${card} space-y-3`}>
       <div>
-        <h3 className="font-extrabold">{name} · {test.done}/{test.of} actions{test.passed && <span className="text-[#0B7A55]"> · Passed</span>}</h3>
+        <h3 className="font-extrabold">{name}{test.score != null && ` · ${test.score}%`} · {test.done}/{test.of} actions{test.passed && <span className="text-[#0B7A55]"> · Passed</span>}</h3>
         <p className="text-sm">{dateText(test.createdAt)} · {test.finishedAt ? REVIEW[test.reviewStatus] ?? test.reviewStatus : 'Not finished.'}</p>
         {test.reviewStatus === 'needs_review' && <Link to="/reviewer" className="text-sm font-bold text-[#2554E8] underline">Decide in the review queue</Link>}
       </div>
@@ -175,7 +206,7 @@ function Peer({ peer, code, call, onAgain }) {
   return (
     <article className={`${card} space-y-4`}>
       <div>
-        <h3 className="font-extrabold">{TRACKS[peer.track] ?? peer.track}</h3>
+        <h3 className="font-extrabold">{TRACKS[peer.track] ?? peer.track}{peer.score != null && ` · ${peer.score}%`}</h3>
         <p className="text-sm">{dateText(peer.startsAt)} · {peer.pace} · <span role="status">{REPORT[peer.status] ?? peer.status}</span></p>
       </div>
       {peer.report && <ReportView report={peer.report} lang="en" />}
@@ -185,6 +216,7 @@ function Peer({ peer, code, call, onAgain }) {
         </Again>
       )}
       <Recordings call={call} audio={peer.audio} video={peer.video} />
+      <BoardReplay call={call} sessionId={peer.sessionId} code={code} />
     </article>
   );
 }

@@ -7,8 +7,14 @@ import { TEXT } from './text';
 export const warning = 'text-sm font-bold text-[#D94618]';
 export const link = 'font-bold text-[#2554E8] underline';
 
-/** Keeps `?as=` on links between the student pages (development only). */
-export const withStudent = (path) => (actingAs() ? `${path}?as=${encodeURIComponent(actingAs())}` : path);
+/** The job this test is taken for, when the student came from a job's list of tests. */
+export const jobOf = () => new URLSearchParams(window.location.search).get('job') ?? '';
+
+/** Keeps `?job=`, and in development `?as=`, on links between the student pages. */
+export function withStudent(path) {
+  const kept = new URLSearchParams(Object.entries({ as: actingAs(), job: jobOf() }).filter(([, value]) => value));
+  return kept.size ? `${path}?${kept}` : path;
+}
 
 const langKey = (id) => `hunarx_peer_lang_${id}${actingAs()}`;
 export const rememberLang = (id, lang) => localStorage.setItem(langKey(id), lang);
@@ -49,7 +55,7 @@ export default function PeerShell({ lang, onLang, wide, quiet, children }) {
         <h1 className="font-display text-xl font-extrabold sm:text-2xl">{t.title}</h1>
         <div className="flex items-center gap-4 text-sm font-bold">
           {onLang && <button type="button" lang={lang === 'en' ? 'hi' : 'en'} className="min-h-11 underline" onClick={() => onLang(lang === 'en' ? 'hi' : 'en')}>{t.otherLang}</button>}
-          {!quiet && <Link to="/student" className="underline">{t.back}</Link>}
+          {!quiet && <Link to="/student/tests" className="underline">{t.back}</Link>}
         </div>
       </div>
       {error && <p role="alert" className={warning}>{error}</p>}
