@@ -48,11 +48,14 @@ export function pcmToFloat(base64: string): Float32Array<ArrayBuffer> {
   return out;
 }
 
-export async function connectAssistant(stream: MediaStream, lang: Lang, events: AssistantEvents): Promise<Assistant> {
+export async function connectAssistant(
+  stream: MediaStream,
+  lang: Lang,
+  getToken: () => Promise<{ token: string; model: string }>,
+  events: AssistantEvents,
+): Promise<Assistant> {
   if (!stream.getAudioTracks().length) throw new Error('No microphone');
-  const reply = await fetch('/voice-token', { method: 'POST', signal: AbortSignal.timeout(10_000) });
-  if (!reply.ok) throw new Error(`Voice token refused (${reply.status})`);
-  const { token, model } = await reply.json();
+  const { token, model } = await getToken();
 
   const { GoogleGenAI, Modality } = await import('@google/genai');
   const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });

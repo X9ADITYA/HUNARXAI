@@ -1,0 +1,253 @@
+"""The live code test: the server issues it, marks it and keeps the recording.
+
+The integrity service knows the answers; this module keeps time and storage.
+"""
+import uuid
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import Path as PathParameter
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.auth import get_current_user
+from app.clock import utc_now
+from app.config import get_settings
+from app.db import get_db
+from app.errors import api_error
+from app.integrity_client import IntegrityUnavailable, integrity_post_sync
+from app.models import LiveTest, User
+from app.permissions import require_type
+
+router = APIRouter(prefix="/api/live-tests")
+
+MAX_OPENS = 4  # the instruction and three repeats
+GRACE_SECONDS = 5  # for the network
+MAX_PAUSE_SECONDS = 60  # voice questions pause the timer in the browser
+MAX_EVENTS = 5000
+MAX_CHUNKS = 720  # one hour of five-second pieces
+MAX_RECORDING_BYTES = 100 * 1024 * 1024
+MAX_VOICE_TOKENS = 3
+
+TestId = Annotated[str, PathParameter(pattern=r"^live_[0-9a-f]{32}$")]
+StepId = Annotated[str, PathParameter(min_length=1, max_length=40)]
+Sequence = Annotated[int, PathParameter(ge=0, lt=MAX_CHUNKS)]
+
+
+class StartRequest(BaseModel):
+    lang: Literal["en", "hi"]
+    consent: bool
+
+
+class AnswerRequest(BaseModel):
+    target: str | None = Field(default=None, max_length=20)
+    code: str | None = Field(default=None, max_length=5000)
+    pausedSeconds: float = Field(default=0, ge=0, le=600)
+
+
+class EventsRequest(BaseModel):
+    events: list[dict[str, Any]] = Field(max_length=500)
+
+
+class FinishRequest(BaseModel):
+    chunks: int = Field(ge=0, le=MAX_CHUNKS)
+
+
+def _owned(db: Session, live_test_id: str, user: User, *, open_only: bool = True, lock: bool = True) -> LiveTest:
+    require_type(user, "student")
+    test = db.get(LiveTest, live_test_id, with_for_update=lock)
+    if test is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if test.user_id != user.id:
+        raise HTTPException(status_code=403, detail="FORBIDDEN")
+    if open_only and test.finished_at is not None:
+        raise _WrongState()
+    return test
+
+
+def _lock(db: Session, test: LiveTest) -> None:
+    """Re-reads the row and holds it until commit. Never held while calling another service."""
+    db.refresh(test, with_for_update=True)
+    if test.finished_at is not None:
+        raise _WrongState()
+
+
+class _WrongState(Exception):
+    pass
+
+
+def _folder(test_id: str) -> Path:
+    return Path(get_settings().upload_dir) / "live-tests" / test_id
+
+
+def _public_step(test: LiveTest, step_id: str) -> dict[str, Any]:
+    for step in test.public["steps"]:
+        if step["id"] == step_id:
+            return step
+    raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+
+@router.post("")
+def start(payload: StartRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, "student")
+    if not payload.consent:
+        return api_error("VALIDATION", "Consent is required.")
+    test_id = "live_" + uuid.uuid4().hex
+    try:
+        generated = integrity_post_sync("/integrity/live/steps", {"seed": uuid.uuid4().hex})
+        public, private = generated["public"], generated["private"]
+    except (IntegrityUnavailable, KeyError):
+        return api_error("RUNNER_BUSY", "The test service is unavailable. Try again.")
+    db.add(LiveTest(id=test_id, user_id=user.id, lang=payload.lang, public=public, private=private, steps={}, events=[]))
+    db.commit()
+    return {"id": test_id, **public}
+
+
+@router.post("/{live_test_id}/steps/{step_id}/open")
+def open_step(live_test_id: TestId, step_id: StepId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    test = _owned(db, live_test_id, user)
+    step = _public_step(test, step_id)
+    state = test.steps.get(step_id, {"opens": 0, "passed": False})
+    if state["passed"] or state["opens"] >= MAX_OPENS:
+        return api_error("WRONG_STATE", "This step cannot be started again.")
+    state = {**state, "opens": state["opens"] + 1, "openedAt": utc_now().isoformat()}
+    test.steps = {**test.steps, step_id: state}
+    db.commit()
+    return {"seconds": step["seconds"]}
+
+
+@router.post("/{live_test_id}/steps/{step_id}/answer")
+def answer_step(
+    live_test_id: TestId,
+    step_id: StepId,
+    payload: AnswerRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    test = _owned(db, live_test_id, user, lock=False)
+    step = _public_step(test, step_id)
+    state = test.steps.get(step_id)
+    if state is None:
+        return api_error("WRONG_STATE", "Start the step first.")
+    if state["passed"]:
+        return {"passed": True}
+    elapsed = (utc_now() - _parse(state["openedAt"])).total_seconds()
+    paused = min(payload.pausedSeconds, MAX_PAUSE_SECONDS)
+    if elapsed > step["seconds"] + paused + GRACE_SECONDS:
+        return {"passed": False}
+    try:
+        reply = integrity_post_sync(
+            "/integrity/live/check",
+            {"private": test.private, "stepId": step_id, "answer": payload.model_dump(exclude={"pausedSeconds"}, exclude_none=True)},
+        )
+    except IntegrityUnavailable:
+        return api_error("RUNNER_BUSY", "The test service is unavailable. Try again.")
+    passed = reply.get("passed") is True
+    if passed:
+        _lock(db, test)
+        state = {**test.steps[step_id], "passed": True, "seconds": round(max(elapsed - paused, 0), 1), "pausedSeconds": round(paused, 1)}
+        test.steps = {**test.steps, step_id: state}
+        db.commit()
+    return {"passed": passed}
+
+
+def _parse(value: str):
+    from datetime import datetime
+
+    return datetime.fromisoformat(value)
+
+
+@router.post("/{live_test_id}/events")
+def add_events(live_test_id: TestId, payload: EventsRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    test = _owned(db, live_test_id, user)
+    # Each entry carries a sequence number, so a retried request adds nothing twice.
+    known = {entry.get("seq") for entry in test.events}
+    fresh = [e for e in payload.events if isinstance(e.get("seq"), int) and e["seq"] not in known]
+    test.events = (test.events + fresh)[:MAX_EVENTS]
+    db.commit()
+    return {"accepted": len(payload.events)}
+
+
+@router.put("/{live_test_id}/recording/{seq}")
+def add_recording(
+    live_test_id: TestId,
+    seq: Sequence,
+    data: Annotated[bytes, Body(media_type="application/octet-stream")],
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _owned(db, live_test_id, user, lock=False)
+    if not data:
+        return api_error("VALIDATION", "Empty recording piece.")
+    folder = _folder(live_test_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    used = sum(f.stat().st_size for f in folder.glob("*.part") if f.stem != f"{seq:05d}")
+    if used + len(data) > MAX_RECORDING_BYTES:
+        return api_error("VALIDATION", "The recording is too large.")
+    (folder / f"{seq:05d}.part").write_bytes(data)
+    return {"seq": seq}
+
+
+@router.post("/{live_test_id}/finish")
+def finish(live_test_id: TestId, payload: FinishRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    test = _owned(db, live_test_id, user, open_only=False)
+    folder = _folder(live_test_id)
+    if test.finished_at is None:
+        parts = [folder / f"{n:05d}.part" for n in range(payload.chunks)]
+        missing = [p for p in parts if not p.exists()]
+        # The pieces joined in order are one playable file. A gap ends it early.
+        usable = parts[: parts.index(missing[0])] if missing else parts
+        if usable:
+            with (folder / "recording.webm").open("wb") as out:
+                for part in usable:
+                    out.write(part.read_bytes())
+        test.finished_at = utc_now()
+        test.recording_chunks = payload.chunks
+        test.recording_missing = len(missing)
+        db.commit()
+    results = []
+    for step in test.public["steps"]:
+        state = test.steps.get(step["id"], {})
+        results.append(
+            {
+                "id": step["id"],
+                "prompt": step["prompt"],
+                "passed": bool(state.get("passed")),
+                "seconds": state.get("seconds"),
+                "repeats": max(state.get("opens", 1) - 1, 0),
+            }
+        )
+    recording = folder / "recording.webm"
+    return {
+        "results": results,
+        "recording": {
+            "bytes": recording.stat().st_size if recording.exists() else 0,
+            "missing": test.recording_missing,
+        },
+    }
+
+
+@router.post("/{live_test_id}/voice-token")
+def voice_token(live_test_id: TestId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    test = _owned(db, live_test_id, user, lock=False)
+    if test.voice_tokens >= MAX_VOICE_TOKENS:
+        return api_error("WRONG_STATE", "Voice help was already used for this test.")
+    try:
+        reply = integrity_post_sync("/integrity/live-token", {})
+        if not reply.get("token"):
+            raise IntegrityUnavailable("No voice.")
+    except IntegrityUnavailable:
+        return api_error("RUNNER_BUSY", "Voice help is unavailable.")
+    _lock(db, test)
+    test.voice_tokens += 1
+    db.commit()
+    return reply
+
+
+def register(app) -> None:
+    async def wrong_state(request: Request, exc: _WrongState):
+        return api_error("WRONG_STATE", "This test is already finished.")
+
+    app.add_exception_handler(_WrongState, wrong_state)
+    app.include_router(router)

@@ -96,6 +96,230 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/live-tests:
+    post:
+      summary: Start a live code test (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lang
+              - consent
+              properties:
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+                consent:
+                  type: boolean
+                  enum:
+                  - true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - code
+                - steps
+                properties:
+                  id: &id001
+                    type: string
+                  code: *id001
+                  steps: &id004
+                    type: array
+                    items:
+                      type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/open:
+    post:
+      summary: The answer window opened; server time starts
+      parameters:
+      - &id002
+        name: id
+        in: path
+        required: true
+        schema: *id001
+      - &id003
+        name: stepId
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - seconds
+                properties:
+                  seconds: &id005
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/answer:
+    post:
+      summary: Check one action
+      parameters:
+      - *id002
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - target
+              - code
+              - pausedSeconds
+              properties:
+                target: *id001
+                code: *id001
+                pausedSeconds:
+                  type: number
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passed
+                properties:
+                  passed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/events:
+    post:
+      summary: What happened on screen; each entry has a seq number
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - events
+              properties:
+                events: *id004
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - accepted
+                properties:
+                  accepted: *id005
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/recording/{seq}:
+    put:
+      summary: One piece of the recording
+      parameters:
+      - *id002
+      - name: seq
+        in: path
+        required: true
+        schema: *id005
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - seq
+                properties:
+                  seq: *id005
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/finish:
+    post:
+      summary: Close the test and get the results
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - chunks
+              properties:
+                chunks: *id005
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - results
+                - recording
+                properties:
+                  results: *id004
+                  recording:
+                    type: object
+                    required:
+                    - bytes
+                    - missing
+                    properties:
+                      bytes: *id005
+                      missing:
+                        type: integer
+                        nullable: true
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/voice-token:
+    post:
+      summary: One-use token for voice help
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - model
+                - expiresAt
+                properties:
+                  token: *id001
+                  model: *id001
+                  expiresAt: *id001
+        default:
+          $ref: '#/components/responses/Error'
   /api/auth/demo-login:
     post:
       security: []

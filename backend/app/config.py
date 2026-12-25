@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     worker_mode: str = "api"
     worker_lease_seconds: int = 60
     worker_poll_seconds: float = 1
+    upload_dir: str = str(Path(__file__).resolve().parents[2] / "uploads")
 
     @field_validator("database_url", mode="before")
     @classmethod
