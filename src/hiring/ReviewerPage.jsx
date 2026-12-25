@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RolePage, card, field, primary, secondary, useAction } from './common';
 
 export default function ReviewerPage() {
@@ -18,6 +19,8 @@ function Queue({ call }) {
   return (
     <div className="space-y-4">
       <p className="text-sm">A flag is only a reason to look. Nothing is rejected until you decide.</p>
+      <Link to="/reviewer/peer" className="inline-block font-bold text-[#2554E8] underline">Peer teaching sessions and reports</Link>
+      <Link to="/admin" className="ml-4 inline-block font-bold text-[#2554E8] underline">All students</Link>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {items?.length === 0 && <p>Nothing is waiting.</p>}
       {items?.map((item) => <Item key={item.id} item={item} call={call} onDecided={load} />)}

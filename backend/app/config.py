@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     worker_mode: str = "api"
     worker_lease_seconds: int = 60
     worker_poll_seconds: float = 1
+    # Off by default: AI-written challenges had factual errors, so the checked bank is used.
+    peer_ai_challenges: bool = False
+    # A relay for students whose network blocks direct calls. Blank means none.
+    turn_url: str = ""
+    turn_username: str = ""
+    turn_password: str = ""
     upload_dir: str = str(Path(__file__).resolve().parents[2] / "uploads")
 
     @field_validator("database_url", mode="before")

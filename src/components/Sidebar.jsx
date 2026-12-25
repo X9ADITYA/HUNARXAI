@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
+  Users,
   Video,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -193,6 +194,14 @@ export function Sidebar({
             >
               <Briefcase className="h-4 w-4" aria-hidden="true" />
               <span className="hidden md:inline">Jobs and tests</span>
+            </Link>
+            <Link
+              to="/student/peer"
+              title="Peer teaching test"
+              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#2554E8] dark:text-[#89AEFF] whitespace-nowrap"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Peer teaching test</span>
             </Link>
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
               {renderGroup('My Blind ID · C-104', studentAccount)}

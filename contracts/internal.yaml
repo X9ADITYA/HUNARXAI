@@ -35,6 +35,164 @@ components:
 security:
   - serviceKey: []
 paths:
+  /integrity/peer/challenges:
+    post:
+      summary: Four challenges for a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - seed
+              - ai
+              properties:
+                track:
+                  type: string
+                seed:
+                  type: string
+                ai:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenges
+                - source
+                properties:
+                  challenges:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  source:
+                    type: string
+  /integrity/peer/transcribe:
+    post:
+      summary: Write down one piece of audio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - audio
+              - mimeType
+              - lang
+              properties:
+                audio:
+                  type: string
+                mimeType:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                - source
+                properties:
+                  text:
+                    type: string
+                  source:
+                    type: string
+  /integrity/peer/question:
+    post:
+      summary: The moderator's question about what was just said
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - challenge
+              - transcript
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - teach
+                  - explain
+                challenge:
+                  type: object
+                  additionalProperties: true
+                transcript:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - question
+                - source
+                properties:
+                  question:
+                    type: object
+                    required:
+                    - en
+                    - hi
+                    properties:
+                      en:
+                        type: string
+                      hi:
+                        type: string
+                  source:
+                    type: string
+  /integrity/peer/report:
+    post:
+      summary: Assess a group from its transcripts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challenges
+              - students
+              properties:
+                challenges:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                students:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reports
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
   /integrity/live/hear:
     post:
       requestBody:

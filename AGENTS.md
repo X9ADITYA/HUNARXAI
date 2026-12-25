@@ -374,3 +374,38 @@ Note: the frontend is at the repository root, not in `/frontend`.
 - The helper may only explain what an instruction means. It never gets the code, its rules are in `integrity/live.py`, and the page cuts off answers that slip (`givesAway` in `src/test-lab/assistant.ts`). After changing the rules, ask it trick questions on every model in `MODELS`.
 - The page tells the helper each new instruction (`setInstruction`); otherwise it explains the previous step.
 - The question is only spoken. The page shows the kind of action (`demoFor` in `src/test-lab/StepVisuals.jsx`, never where the answer is) and `cue` from `integrity/livetest.py`, for a word that must be typed exactly. The question is written out only if its recording is missing.
+
+## 14. Peer teaching test and admin panel (added 25 Dec 2026)
+
+Full design: `contracts/peer-teaching.md`. Read it before touching any of this. Routes are in `contracts/openapi.yaml` and `contracts/internal.yaml`.
+
+What it is: students in groups of four teach each other live on our own page. Round 1: student 1 teaches frontend to student 2 and learns backend from them, then each explains to the AI what they learned. Round 2: pairs swap and each teaches what they just learned to someone new. Two students left over play one round. An AI moderator asks a follow-up question about what was actually said, then marks the key points explained, with quotes. Sessions run every Sunday at 11:00, 16:00 and 19:00 IST; a reviewer can add more. A full session is about 22 minutes, a quick one 7.
+
+Decisions already made:
+
+- Each browser records its own microphone, so the speaker is always known. The call between partners is peer to peer (WebRTC); recording goes on even if the call fails.
+- The camera is optional. Video is stored for a reviewer to watch, never sent to an AI. Voice is uploaded first.
+- Sarvam does the speech recognition, the moderator questions and the marking (`sarvam-105b`); Gemini is the backup for all three. Code computes the percents.
+- Challenges come from a checked bank of 12. AI-written ones contained a mistake, so they need `PEER_AI_CHALLENGES=true`.
+- The report never changes a test score, blocks an application or rejects anyone.
+- `/admin` uses reviewer accounts and shows students by candidate code only, never by name.
+
+Files and status (update this table when something lands):
+
+| Part | Files | Status on 25 Dec, evening |
+|---|---|---|
+| AI moderator and marking | `integrity/peer.py`, `peer_bank.py`, `hearing.py`, routes in `main.py` | Built; 88 integrity tests pass |
+| Student and reviewer pages, live call, voice recording | `src/peer/` | Built; worked with 4 students in a browser against a fake server |
+| Video recording in the browser | `src/peer/` | Built; worked in a browser with fake cameras against a fake server |
+| Server: sessions, groups, rounds, storage | `backend/app/peer.py`, `peer_plan.py`, `models.py`, migrations `0008` and `0009` | Built, with video storage; its tests pass |
+| Admin panel | `backend/app/admin.py`, `src/admin/` | Built; tested in a browser with made-up data |
+| Simulated full session | `demo/peer_simulation.py` | Passed with 4 students, real backend, AI off |
+
+Not tested yet: the pages with the real server, real microphones, two computers on different networks, Hindi speech with Sarvam. Merge notes: `PEER_TEACHING_CHANGES.md`.
+
+For other sessions working in this folder:
+
+- In shared files (`backend/app/main.py`, `models.py`, `config.py`, `integrity/main.py`, `src/app/AppRoutes.jsx`, `src/hiring/`, `src/components/Sidebar.jsx`) make small edits and re-read the file first.
+- Do not run `git stash`, `git checkout`, `git reset` or `git add -A`: this folder holds unfinished work from several sessions. Commit only your own files, by name.
+- The live code test edits (`src/test-lab/`, `integrity/live.py`, `backend/app/live_test.py`) belong to another session and are not part of this feature.
+- The peer tests use the databases `hunarx_peer_test`, `hunarx_admin_test` and `hunarx_peer_demo`, and ports 5190, 8200 and 8201.

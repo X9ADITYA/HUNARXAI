@@ -28,6 +28,7 @@ function Jobs({ call }) {
   if (!data) return <p role="status">{error || 'Loading…'}</p>;
   return (
     <div className="space-y-4">
+      <Link to="/student/peer" className={`${card} block font-bold text-[#2554E8] underline`}>Peer teaching test: teach another student live</Link>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {data.invites.map((invite) => (
         <div key={invite.id} className={card}>

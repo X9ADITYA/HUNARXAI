@@ -46,6 +46,8 @@ then restart one with `python -m app.worker restart-stuck TASK_ID`.
 | `GET /api/invites`, `POST /api/invites/{id}/respond` | Student | Invite candidate code must match student | Decision is `accept` or `decline`; path IDs: 1-100 characters |
 | `/api/employer/jobs*` and `/api/employer/invites*` | Employer | Jobs and invites must belong to the employer; identity is returned only after acceptance | Candidate code: 1-20 characters; outcome reason: at most 1,000 characters |
 | `/api/reviews*` | Reviewer | Snapshot must belong to the requested review | Decision reason: 20-2,000 characters |
+| `/api/peer/sessions*` (list, join, leave, room, signals, audio, video, own report) | Student (the list also reviewer) | Room, signals, recordings and report need a joined student; signals reach only the current partner | Signal data: 64 KiB; audio piece: 600 KiB, 60 per student and phase, until 90 seconds after the phase; video piece: 900 KiB, same count, until 10 minutes after; 40 places |
+| `POST /api/peer/sessions`, `/api/peer/sessions/{id}/reports`, `/api/peer/audio/{audioId}`, `/api/peer/video/{videoId}` | Reviewer | N/A | Start must be timezone-aware and within the next year |
 
 The run throttle is an atomic PostgreSQL upsert so concurrent requests cannot
 bypass it. The demo-login throttle keys a one-minute window by a SHA-256 hash
