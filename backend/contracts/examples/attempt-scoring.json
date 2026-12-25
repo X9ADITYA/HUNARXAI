@@ -1,0 +1,13 @@
+{
+  "id": "att_01",
+  "roleId": "data-analyst",
+  "number": 1,
+  "attemptsLeft": 1,
+  "status": "scoring",
+  "lang": "en",
+  "currentLevel": null,
+  "serverNow": "2027-01-05T09:48:00Z",
+  "endsAt": null,
+  "level": null,
+  "answers": {}
+}

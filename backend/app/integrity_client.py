@@ -1,0 +1,115 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.config import get_settings
+
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples"
+
+
+class IntegrityUnavailable(Exception):
+    pass
+
+
+def _fake_result() -> dict[str, Any]:
+    path = EXAMPLES / "internal-run-result.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"status": "ok", "stdout": "1", "stderr": "", "tests": [{"name": "Sample 1", "passed": True}]}
+
+
+def _fake_response(path: str) -> dict[str, Any]:
+    if path in {"/integrity/run", "/integrity/practice-run"}:
+        return _fake_result()
+    if path == "/integrity/tasks":
+        public = [
+            {
+                "number": 1,
+                "title": {"en": "SQL basics", "hi": "SQL की मूल बातें"},
+                "instructions": {"en": "Answer the SQL questions.", "hi": "SQL प्रश्नों का उत्तर दें।"},
+                "dataset": {"tables": []},
+                "questions": [{"id": "q1", "type": "sql", "prompt": {"en": "Select one row.", "hi": "एक पंक्ति चुनें।"}, "starterCode": "SELECT ", "points": 20}],
+            },
+            {
+                "number": 2,
+                "title": {"en": "Messy sales", "hi": "अव्यवस्थित बिक्री"},
+                "instructions": {"en": "Clean and group the sales table.", "hi": "बिक्री तालिका साफ और समूहित करें।"},
+                "dataset": {"tables": [{"name": "sales", "columns": ["id", "city", "amount"], "rows": [[1, "Nashik", 450]]}]},
+                "questions": [{"id": "q2", "type": "sql", "prompt": {"en": "Find total sales per city.", "hi": "हर शहर की कुल बिक्री निकालें।"}, "starterCode": "SELECT ", "points": 35}],
+            },
+            {
+                "number": 3,
+                "title": {"en": "Python cleaning", "hi": "Python डेटा सफाई"},
+                "instructions": {"en": "Clean the JSON dataset.", "hi": "JSON डेटा साफ करें।"},
+                "dataset": {"tables": [{"name": "rows", "columns": ["city", "amount"], "rows": [["Nashik", 450]]}]},
+                "questions": [{"id": "q3", "type": "python", "prompt": {"en": "Return the city totals.", "hi": "शहर का योग लौटाएँ।"}, "starterCode": "def solve(data):\n    return []", "points": 25}],
+            },
+        ]
+        return {
+            "levels": [
+                {"number": level["number"], "minutes": [10, 20, 20][index], "public": level, "private": {"hiddenTests": []}}
+                for index, level in enumerate(public)
+            ]
+        }
+    if path == "/integrity/viva":
+        return {
+            "questions": [{"id": "v1", "text": {"en": "Explain one answer.", "hi": "एक उत्तर समझाइए।"}, "seconds": 75, "answered": False}],
+            "change": {
+                "questionId": "q3",
+                "instruction": {"en": "Include the new city.", "hi": "नया शहर शामिल करें।"},
+                "startingCode": "",
+                "type": "python",
+            },
+            "private": {"hiddenTests": []},
+        }
+    if path == "/integrity/evaluate":
+        example = EXAMPLES / "internal-evaluate.json"
+        if example.exists():
+            return json.loads(example.read_text(encoding="utf-8"))
+    if path == "/integrity/realtime-token":
+        example = EXAMPLES / "internal-realtime-token.json"
+        if example.exists():
+            return json.loads(example.read_text(encoding="utf-8"))
+    return {}
+
+
+def _real_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        with httpx.Client(timeout=10) as client:
+            response = client.post(
+                f"{settings.integrity_url.rstrip('/')}{path}",
+                json=payload,
+                headers={"X-Service-Key": settings.service_key},
+            )
+            response.raise_for_status()
+            return response.json()
+    except (httpx.HTTPError, json.JSONDecodeError) as exc:
+        raise IntegrityUnavailable("Integrity service unavailable.") from exc
+
+
+def integrity_post_sync(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    if get_settings().integrity_mode == "fake":
+        return _fake_response(path)
+    return _real_post(path, payload)
+
+
+async def integrity_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    settings = get_settings()
+    if settings.integrity_mode == "fake":
+        return _fake_response(path)
+
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                f"{settings.integrity_url.rstrip('/')}{path}",
+                json=payload,
+                headers={"X-Service-Key": settings.service_key},
+            )
+            response.raise_for_status()
+            return response.json()
+    except (httpx.HTTPError, json.JSONDecodeError) as exc:
+        raise IntegrityUnavailable("Integrity service unavailable.") from exc

@@ -1,0 +1,5 @@
+[
+  { "id": "data-analyst", "name": "Data Analyst", "active": true, "attemptsLeft": 2 },
+  { "id": "web-developer", "name": "Web Developer", "active": false, "attemptsLeft": 0 },
+  { "id": "teacher", "name": "Teacher", "active": false, "attemptsLeft": 0 }
+]

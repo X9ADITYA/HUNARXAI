@@ -1,0 +1,5 @@
+{
+  "levels": [
+    { "number": 1, "minutes": 10, "public": { "number": 1, "title": { "en": "SQL basics", "hi": "SQL की मूल बातें" }, "instructions": { "en": "Answer in SQL.", "hi": "SQL में उत्तर दें।" }, "dataset": { "tables": [] }, "questions": [] }, "private": { "seed": "example-only", "hiddenTests": [] } }
+  ]
+}

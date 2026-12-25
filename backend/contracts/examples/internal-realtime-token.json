@@ -1,0 +1,6 @@
+{
+  "token": "short-lived-example-token",
+  "url": "https://realtime.example.com/session",
+  "model": "example-realtime-model",
+  "expiresAt": "2027-01-05T10:00:00Z"
+}

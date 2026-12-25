@@ -1,0 +1,1 @@
+"""HunarX backend application."""
