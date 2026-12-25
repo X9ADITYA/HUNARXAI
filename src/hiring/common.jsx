@@ -1,22 +1,25 @@
 // Shared pieces of the hiring pages: calling the backend and picking who is acting.
 import { useCallback, useState } from 'react';
+import { Award } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { loadSession } from '../auth/session';
 
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
-export async function request(token, path, body) {
+/** A Blob is sent as it is, anything else as JSON. */
+export async function request(token, path, body, method = body === undefined ? 'GET' : 'POST') {
+  const file = body instanceof Blob;
   const reply = await fetch(BASE + path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': file ? body.type : 'application/json' },
+    body: body === undefined || file ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
   if (!reply.ok) {
     const failure = await reply.json().catch(() => null);
     throw new Error(failure?.error?.message ?? `Request failed (${reply.status})`);
   }
-  return /^(video|audio)\//.test(reply.headers.get('content-type') ?? '') ? reply.blob() : reply.json();
+  return reply.headers.get('content-type')?.includes('json') ? reply.json() : reply.blob();
 }
 
 export const card = 'rounded-2xl border border-[#DDE5FA] bg-white p-4 text-[#1B2559]';
@@ -25,6 +28,22 @@ export const secondary = 'min-h-11 rounded-xl border border-[#2554E8] px-4 font-
 export const field = 'min-h-11 w-full rounded-xl border border-[#C9D5F5] bg-white px-3 text-[#1B2559]';
 
 export const testName = (catalog, id) => catalog.find((t) => t.id === id)?.title.en ?? id;
+export const WORK_TYPES = { full_time: 'Full time', part_time: 'Part time', internship: 'Internship', contract: 'Contract' };
+export const jobLine = (job) => [WORK_TYPES[job.workType], job.location, job.pay].filter(Boolean).join(' · ');
+
+const BADGE_LOOK = {
+  passed: 'border-[#0EA874] bg-[#E6F8F0] text-[#0B7A55]',
+  checking: 'border-[#E0A100] bg-[#FFF7DF] text-[#7A5700]',
+  not_passed: 'border-dashed border-[#A9B8DE] bg-white text-[#475586]',
+};
+
+export function Badge({ badge, state = 'passed' }) {
+  return (
+    <span title={badge?.about.en} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold ${BADGE_LOOK[state]}`}>
+      <Award size={14} aria-hidden="true" />{badge?.title.en ?? 'Retired badge'}
+    </span>
+  );
+}
 
 /** Shows `children(call)` once someone of the right account type is signed in. */
 export function RolePage({ role, demoUser, title, children }) {
@@ -33,7 +52,7 @@ export function RolePage({ role, demoUser, title, children }) {
     return session?.user.type === role ? session.token : null;
   });
   const [error, setError] = useState('');
-  const call = useCallback((path, body) => request(token, path, body), [token]);
+  const call = useCallback((...args) => request(token, ...args), [token]);
 
   const useDemo = async () => {
     setError('');
