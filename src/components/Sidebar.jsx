@@ -16,7 +16,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
+  Video,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ASSETS } from '../data/platformData';
 import { SafeImage, SoftwareSymbol } from './BrandMark';
 
@@ -176,6 +178,14 @@ export function Sidebar({
         {workspaceRole === 'student' && (
           <>
             {renderGroup(t.workspaceLabel, studentPrimary)}
+            <Link
+              to="/student/live-test"
+              title="Live code test"
+              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-bold text-white bg-[#2554E8] hover:bg-[#1B3FB8] whitespace-nowrap"
+            >
+              <Video className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Live code test</span>
+            </Link>
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
               {renderGroup('My Blind ID · C-104', studentAccount)}
             </div>

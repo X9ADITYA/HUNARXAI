@@ -6,6 +6,7 @@ describe('registered app routes', () => {
   it.each([
     '/login',
     '/student',
+    '/student/live-test',
     '/student/lessons/lesson-1',
     '/student/roles/data-analyst/rules',
     '/student/attempts/attempt-1',

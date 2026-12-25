@@ -345,3 +345,11 @@ Résumé baseline formula, shown openly on screen: college tier 50, marks 30, r�
 2. Tests and type or lint checks were run, and the result is shown.
 3. Only the owner's folder changed. Show `git diff --stat`.
 4. The reply lists what works, what does not work and what was not tested.
+
+## 11. Live code test (added 25 Dec 2026)
+
+A camera and microphone check, then spoken micro-actions on a shown piece of code, with timers and up to 3 repeats. Computer only; no phone version. Route: `/student/live-test`, code in `/src/test-lab/`.
+
+Current state: a frontend preview. Checks run in the browser, nothing is uploaded or scored, and it is not in the contract yet. Where this conflicts with sections 1 to 10, ask Abhishek.
+
+Note: the frontend is at the repository root, not in `/frontend`.
