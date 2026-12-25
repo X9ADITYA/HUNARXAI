@@ -1,17 +1,20 @@
 # Creates the VM. This starts spending Azure credit. Run "az login" first.
 param(
-    [string]$Location = 'centralindia',
-    [string]$Size = 'Standard_B2s',
+    # Student subscriptions allow only a few regions.
+    [string]$Location = 'eastasia',
+    [string]$Size = 'Standard_B2als_v2',  # 2 vCPU, 4 GB, about $38 a month
     [string]$Group = 'hunarx',
     # Becomes <DnsName>.<Location>.cloudapp.azure.com, so it must be unused.
-    [string]$DnsName = "hunarx-$(Get-Random -Minimum 1000 -Maximum 9999)"
+    [string]$DnsName = "hunarx-$(Get-Random -Minimum 1000 -Maximum 9999)",
+    # Skips the question, for running without a keyboard.
+    [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
 function Assert-Ok { if ($LASTEXITCODE -ne 0) { throw 'The az command above failed.' } }
 
 az account show --query name -o tsv; Assert-Ok
 Write-Host "About to create a $Size VM with a 64 GB disk in $Location. It costs credit until deleted."
-if ((Read-Host 'Type yes to continue') -ne 'yes') { return }
+if (-not $Yes -and (Read-Host 'Type yes to continue') -ne 'yes') { return }
 
 az group create --name $Group --location $Location -o none; Assert-Ok
 az vm create --resource-group $Group --name hunarx-vm --size $Size `

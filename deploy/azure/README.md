@@ -6,6 +6,10 @@ The website stays on Firebase Hosting. Not yet run on Azure.
 Needs: Azure CLI (`az login` done) and your local `.env`. Commit your code first:
 only committed files are sent.
 
+VM created on 25 Dec 2026: `hunarx-9329.eastasia.cloudapp.azure.com` (skip step 1).
+The servers are not confirmed running yet. Deploy from the PC that created the
+VM: it has the SSH key and the server `.env`.
+
 From this folder, in PowerShell:
 
 1. `.\create-vm.ps1` creates the VM and prints its address. It spends credit.
