@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy code</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; cursor: pointer; }
+  #status { font-size: 1.4rem; }
+  pre { background: #f4f4f4; padding: 1rem; overflow: auto; }
+</style>
+</head>
+<body>
+<p id="status">Copying...</p>
+<pre id="view"></pre>
+
+<!-- Paste your code between the two script tags below. -->
+<script type="text/plain" id="code">
+my name is abhishek
+</script>
+
+<script>
+  const text = document.getElementById('code').textContent.replace(/^\r?\n/, '');
+  const status = document.getElementById('status');
+  document.getElementById('view').textContent = text;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = 'Copied to clipboard';
+    } catch {
+      status.textContent = 'Click anywhere to copy';
+    }
+  }
+
+  window.addEventListener('load', copy);
+  document.addEventListener('click', copy);
+</script>
+</body>
+</html>
