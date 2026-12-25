@@ -8,6 +8,7 @@ on:
 
 jobs:
   folder-guard:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,27 +28,34 @@ jobs:
       - name: Validate contracts and examples
         run: python scripts/validate_contracts.py
 
+  # The frontend currently lives in the repository root, not in frontend/.
   frontend:
-    if: contains(join(github.event.pull_request.changed_files.*.filename, ','), 'frontend/')
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run test
       - run: npm run build
 
   backend:
-    if: contains(join(github.event.pull_request.changed_files.*.filename, ','), 'backend/')
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hunar_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hunar_test
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hunar_test
     defaults:
       run:
         working-directory: backend
@@ -57,10 +65,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: pytest
+      - run: python -m pytest -q
 
   integrity:
-    if: contains(join(github.event.pull_request.changed_files.*.filename, ','), 'integrity/')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -71,4 +78,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: pytest
+      - run: python -m pytest -q
