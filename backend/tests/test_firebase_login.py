@@ -56,3 +56,13 @@ def test_sign_in_creates_one_account_and_keeps_its_type(postgres_client, monkeyp
     assert client.get("/api/roles", headers=headers).status_code == 200
     assert client.post("/api/auth/firebase", json={"idToken": "junk", "accountType": "student"}).status_code == 401
     assert client.post("/api/auth/firebase", json={"idToken": token(), "accountType": "reviewer"}).status_code == 422
+
+
+def test_demo_login_is_closed_on_a_public_website(postgres_client, monkeypatch):  # noqa: F811
+    client, _ = postgres_client
+    login = lambda user: client.post("/api/auth/demo-login", json={"userId": user}).status_code  # noqa: E731
+    assert login("reviewer-1") == 200  # a local setup
+    monkeypatch.setattr(get_settings(), "frontend_origin", "https://hunarx.example.com")
+    assert [login(u) for u in ("student-a", "employer-1", "reviewer-1")] == [401, 401, 401]
+    monkeypatch.setattr(get_settings(), "demo_login", "student, employer")
+    assert [login(u) for u in ("student-a", "employer-1", "reviewer-1")] == [200, 200, 401]

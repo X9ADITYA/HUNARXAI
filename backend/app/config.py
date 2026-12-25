@@ -1,6 +1,7 @@
 import sys
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,9 @@ class Settings(BaseSettings):
     integrity_url: str = "http://localhost:8100"
     service_key: str = "change-me"
     frontend_origin: str = "http://localhost:5173"
+    # Account types that may use the demo login, which needs no password: "student,employer".
+    # Blank means all of them on a local setup and none on a public website.
+    demo_login: str = ""
     worker_mode: str = "api"
     worker_lease_seconds: int = 60
     worker_poll_seconds: float = 1
@@ -41,6 +45,11 @@ class Settings(BaseSettings):
         if value.startswith("postgresql://"):
             return value.replace("postgresql://", "postgresql+psycopg://", 1)
         return value
+
+    def allows_demo(self, account_type: str) -> bool:
+        if self.demo_login.strip():
+            return account_type in {t.strip() for t in self.demo_login.split(",")}
+        return urlsplit(self.frontend_origin).hostname in ("localhost", "127.0.0.1")
 
 
 @lru_cache
