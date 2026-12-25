@@ -45,8 +45,10 @@ def _position(code: str, line: int, word: str) -> str:
     return "%d:%d" % (line, re.search(rf"\b{word}\b", code.splitlines()[line - 1]).start())
 
 
-def _step(step_id, kind, seconds, en, hi):
-    return {"id": step_id, "kind": kind, "seconds": seconds, "prompt": {"en": en, "hi": hi}}
+def _step(step_id, kind, seconds, en, hi, cue=None):
+    """`cue` is the one thing shown in writing: something that must be typed exactly. The rest is only spoken."""
+    step = {"id": step_id, "kind": kind, "seconds": seconds, "prompt": {"en": en, "hi": hi}}
+    return {**step, "cue": str(cue)} if cue is not None else step
 
 
 def _python_1(rng):
@@ -60,7 +62,7 @@ def _python_1(rng):
               "अब उस लाइन पर माउस ले जाइए जो टोटल में जोड़ती है।"),
         _step("rename", "edit", 30,
               f"Rename the argument city to {new}, everywhere it is used.",
-              f"आर्ग्युमेंट city का नाम बदलकर {new} कीजिए, हर उस जगह जहाँ वह इस्तेमाल हुआ है।"),
+              f"आर्ग्युमेंट city का नाम बदलकर {new} कीजिए, हर उस जगह जहाँ वह इस्तेमाल हुआ है।", new),
         _step("remove-args", "edit", 20,
               "Now remove all the arguments from inside the function brackets.",
               "अब फ़ंक्शन के ब्रैकेट के अंदर से सारे आर्ग्युमेंट हटा दीजिए।"),
@@ -85,7 +87,7 @@ def _python_2(rng):
               "उस शब्द पर माउस ले जाइए जो नामों को क्रम में लगाता है।"),
         _step("default", "edit", 30,
               f"Give the argument limit a default value of {default}.",
-              f"आर्ग्युमेंट limit को {default} की डिफ़ॉल्ट वैल्यू दीजिए।"),
+              f"आर्ग्युमेंट limit को {default} की डिफ़ॉल्ट वैल्यू दीजिए।", default),
         _step("count", "edit", 40,
               "Change the function so it returns how many students passed, not their names.",
               "फ़ंक्शन को बदलिए ताकि वह नामों के बजाय पास हुए छात्रों की संख्या लौटाए।"),
@@ -111,7 +113,7 @@ def _sql_1(rng):
               "अब उस लाइन पर माउस ले जाइए जो पंक्तियों को छाँटती है।"),
         _step("filter", "edit", 25,
               f"Change the query to keep only amounts above {limit}.",
-              f"क्वेरी बदलिए ताकि सिर्फ़ {limit} से ज़्यादा वाली रकम रहे।"),
+              f"क्वेरी बदलिए ताकि सिर्फ़ {limit} से ज़्यादा वाली रकम रहे।", limit),
         _step("descending", "edit", 25,
               "Now show the largest amount first.",
               "अब सबसे बड़ी रकम सबसे पहले दिखाइए।"),

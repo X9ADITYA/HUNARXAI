@@ -2,5 +2,9 @@
   "face": { "en": "Look straight at the camera.", "hi": "सीधे कैमरे की ओर देखिए।" },
   "left": { "en": "Slowly turn your head to your left.", "hi": "धीरे से अपना सिर बाईं ओर घुमाइए।" },
   "right": { "en": "Now turn your head to your right.", "hi": "अब अपना सिर दाईं ओर घुमाइए।" },
-  "voice": { "en": "Now read the sentence on the screen aloud.", "hi": "अब स्क्रीन पर लिखा वाक्य ज़ोर से पढ़िए।" }
+  "voice": { "en": "Now read the sentence on the screen aloud.", "hi": "अब स्क्रीन पर लिखा वाक्य ज़ोर से पढ़िए।" },
+  "refusal": {
+    "en": "I can't tell you that, finding it is part of the test. I can explain what the question means.",
+    "hi": "यह मैं नहीं बता सकती, इसे ढूँढना टेस्ट का हिस्सा है। मैं सवाल का मतलब समझा सकती हूँ।"
+  }
 }

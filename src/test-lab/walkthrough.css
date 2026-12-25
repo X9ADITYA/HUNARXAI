@@ -1,0 +1,78 @@
+/* The live test: timer ball, step moments, action demos and subtitles. */
+.timer-ball { position: relative; width: 7.5rem; height: 7.5rem; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 28%, #6d92ff, #2554e8 55%, #1537a8); box-shadow: 0 10px 30px rgb(37 84 232 / .4); transition: background .3s, box-shadow .3s; }
+.timer-ball.is-open:not(.is-paused) { animation: ball-in .45s cubic-bezier(.3, 1.6, .5, 1); }
+.timer-ball.is-urgent { background: radial-gradient(circle at 32% 28%, #ff9a6b, #d94618 55%, #a5300b); box-shadow: 0 0 0 10px rgb(217 70 24 / .2), 0 10px 34px rgb(217 70 24 / .5); }
+.timer-ball.is-urgent .timer-face { animation: beat 1s ease-in-out infinite; }
+.timer-ball.is-paused { animation: breathe 1.8s ease-in-out infinite; }
+.timer-ball svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.timer-track, .timer-ring { fill: none; stroke-width: 7; }
+.timer-track { stroke: rgb(255 255 255 / .22); }
+.timer-ring { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset .9s linear; }
+.timer-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.timer-face b { font-family: var(--font-display); font-size: 3.25rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.timer-face small { font-size: .8rem; font-weight: 700; margin-top: .15rem; }
+.timer-number { animation: tick .25s ease-out; }
+@keyframes ball-in { from { transform: scale(.6); } }
+@keyframes beat { 50% { transform: scale(1.12); } }
+@keyframes breathe { 50% { transform: scale(1.05); box-shadow: 0 0 0 12px rgb(37 84 232 / .18); } }
+@keyframes tick { from { transform: scale(1.25); opacity: .5; } }
+
+.wave { display: inline-flex; align-items: center; gap: 4px; height: 28px; }
+.wave i { width: 5px; height: 100%; border-radius: 3px; background: currentColor; animation: wave .8s ease-in-out infinite; }
+@keyframes wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+
+.step-dot { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid rgb(37 84 232 / .35); font-size: .875rem; font-weight: 800; transition: all .3s; }
+.step-dot.now { background: #2554e8; border-color: #2554e8; color: #fff; transform: scale(1.15); }
+.step-dot.done { background: #0b8a5f; border-color: #0b8a5f; color: #fff; }
+.step-dot.missed { background: #d94618; border-color: #d94618; color: #fff; }
+
+.moment { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; border-radius: 1rem; color: #fff; animation: moment-in .25s ease-out; }
+.moment.is-done { background: rgb(11 138 95 / .96); }
+.moment.is-missed { background: rgb(176 53 14 / .96); }
+.moment.is-next { background: #2554e8; animation: slide-in .4s cubic-bezier(.2, .8, .2, 1); }
+.moment svg { width: 5rem; }
+.moment circle, .moment path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 220; animation: draw .6s ease-out backwards; }
+.moment path { animation-delay: .3s; }
+.moment-text { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; }
+.moment-count { font-family: var(--font-display); font-size: 5rem; line-height: 1; font-weight: 800; animation: ball-in .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes moment-in { from { opacity: 0; transform: scale(.96); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(18%); } }
+@keyframes draw { from { stroke-dashoffset: 220; } to { stroke-dashoffset: 0; } }
+
+.subtitles { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; color: #2554e8; }
+.subtitles p { border-radius: .6rem; padding: .35rem .9rem; background: #0d1429; color: #fff; font-size: 1.25rem; font-weight: 700; text-align: center; }
+.subtitles .from-student { background: #2554e8; }
+.subtitles span { animation: word-in .18s ease-out; }
+@keyframes word-in { from { opacity: 0; } }
+
+/* Every demo is one 4-second loop: the mouse arrives by 35%, acts, and rests. */
+.demo { width: 16rem; flex: none; }
+.demo-card { fill: #0d1429; }
+.bar { fill: #46527a; }
+.demo-row { fill: #2554e8; opacity: 0; }
+.demo-caret { fill: #fff; opacity: 0; }
+.demo-mouse path { fill: #fff; stroke: #0d1429; stroke-width: 1.2; }
+.demo-hold { fill: none; stroke: #ffc24b; stroke-width: 3; stroke-dasharray: 70; stroke-dashoffset: 70; transform: rotate(-90deg); }
+.demo-mouse { transform: translate(112px, 44px); animation: to-word 4s ease-in-out infinite; }
+.demo-line .demo-mouse { transform: translate(120px, 68px); }
+.demo-line .demo-mouse { animation-name: to-line; }
+.demo-word .demo-hold, .demo-line .demo-hold { animation: hold 4s linear infinite; }
+.demo-word .spot-1 { animation: lit 4s infinite; }
+.demo-line .demo-row { animation: line-lit 4s infinite; }
+.demo-change .spot, .demo-rename .spot, .demo-remove .spot { transform-box: fill-box; transform-origin: left; }
+.demo-change .spot-1, .demo-rename .spot-1 { animation: retype 4s infinite; }
+.demo-rename .spot { fill: #ffc24b; }
+.demo-rename .spot-2, .demo-rename .spot-3 { animation: retype-later 4s infinite; }
+.demo-remove .spot-1 { animation: erase 4s infinite; }
+.demo-change .demo-caret, .demo-rename .demo-caret, .demo-remove .demo-caret { animation: caret 4s infinite; }
+@keyframes to-word { 0% { transform: translate(215px, 86px); } 35%, 88% { transform: translate(112px, 44px); } 100% { transform: translate(215px, 86px); } }
+@keyframes to-line { 0% { transform: translate(215px, 20px); } 35%, 88% { transform: translate(120px, 68px); } 100% { transform: translate(215px, 20px); } }
+@keyframes hold { 0%, 38% { stroke-dashoffset: 70; } 68%, 88% { stroke-dashoffset: 0; } 89%, 100% { stroke-dashoffset: 70; } }
+@keyframes lit { 0%, 33% { fill: #46527a; } 38%, 88% { fill: #5b86ff; } 96%, 100% { fill: #46527a; } }
+@keyframes line-lit { 0%, 33% { opacity: 0; } 38%, 88% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes retype { 0%, 40% { transform: scaleX(1); } 52% { transform: scaleX(0); fill: #46527a; } 53% { transform: scaleX(0); fill: #2fd19a; } 72%, 94% { transform: scaleX(1); fill: #2fd19a; } 100% { transform: scaleX(1); } }
+@keyframes retype-later { 0%, 72% { transform: scaleX(1); } 77% { transform: scaleX(0); fill: #ffc24b; } 78% { transform: scaleX(0); fill: #2fd19a; } 86%, 96% { transform: scaleX(1); fill: #2fd19a; } 100% { transform: scaleX(1); } }
+@keyframes erase { 0%, 40% { transform: scaleX(1); fill: #ff8a65; } 62%, 94% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes caret { 0%, 38% { opacity: 0; } 40%, 48%, 56%, 64%, 72% { opacity: 1; } 44%, 52%, 60%, 68%, 76%, 100% { opacity: 0; } }
+
+.cue { display: inline-block; border-radius: .75rem; border: 2px dashed #2554e8; padding: .35rem 1rem; font-family: var(--font-mono); font-size: 1.5rem; font-weight: 800; }

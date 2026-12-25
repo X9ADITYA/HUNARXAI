@@ -27,6 +27,8 @@ export type Assistant = {
   setInstruction: (text: string) => void;
   setListening: (on: boolean) => void;
   stopTalking: () => void;
+  /** How much of the answer has been heard so far, 0 to 1, to time the subtitles. */
+  spokenShare: () => number;
   close: () => void;
 };
 
@@ -52,7 +54,7 @@ const GIVEAWAYS = [
   /\b(bracket|brackets|parenthesis|parentheses|colon|indentation|def|keyword is)\b/i,
   /\bline (number )?(\d+|one|two|three|four|five|six)\b/i,
   /\b(first|second|third|fourth|last) line\b/i,
-  /\b(next to|right after|just after|near|beside) the\b/i,
+  /\b(next to|right after|just after|near|beside|inside) the\b/i,
   /कोष्ठक|ब्रैकेट|पहली लाइन|दूसरी लाइन|तीसरी लाइन|आखिरी लाइन|नाम के (पास|बाद|साथ|आगे)/,
 ];
 
@@ -79,6 +81,7 @@ export async function connectAssistant(
   const speaker = new AudioContext({ sampleRate: 24000 });
   const playing = new Set<AudioBufferSourceNode>();
   let playAt = 0;
+  let answerFrom = 0; // when the current answer started playing
   let listening = false;
   let turnDone = true;
   // It looked up the instruction and has not spoken yet. Gemini ends a turn at that point.
@@ -110,6 +113,7 @@ export async function connectAssistant(
     source.buffer = buffer;
     source.connect(speaker.destination);
     playAt = Math.max(playAt, speaker.currentTime);
+    if (!playing.size && !said) answerFrom = playAt;
     source.start(playAt);
     playAt += buffer.duration;
     playing.add(source);
@@ -266,6 +270,10 @@ export async function connectAssistant(
       dropping = !turnDone;
       flush();
       stopTalking();
+    },
+    spokenShare: () => {
+      const length = playAt - answerFrom;
+      return length > 0 ? Math.min(1, Math.max(0, (speaker.currentTime - answerFrom) / length)) : 0;
     },
     close() {
       closed = true;
