@@ -25,4 +25,4 @@ def test_token_locks_the_instructions_and_hides_the_key(monkeypatch):
     assert live.mint(1)["model"] != reply["model"]  # another free allowance
     assert "secret-key" not in str(reply)
     assert sent["body"]["uses"] == 1
-    assert "Never do the task" in sent["body"]["bidiGenerateContentSetup"]["systemInstruction"]["parts"][0]["text"]
+    assert "a hint is cheating" in sent["body"]["bidiGenerateContentSetup"]["systemInstruction"]["parts"][0]["text"]

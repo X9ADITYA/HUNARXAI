@@ -371,3 +371,5 @@ Note: the frontend is at the repository root, not in `/frontend`.
 - Talking to the helper: Gemini Live, with fallback models in `integrity/live.py`. The free allowance is small, per model.
 - The sentence read aloud before a test: Sarvam (`SARVAM_API_KEY`), or Gemini without it (`integrity/hearing.py`).
 - After an answer the student gets at least 10 seconds, or the whole step if it is shorter.
+- The helper may only explain what an instruction means. It never gets the code, its rules are in `integrity/live.py`, and the page cuts off answers that slip (`givesAway` in `src/test-lab/assistant.ts`). After changing the rules, ask it trick questions on every model in `MODELS`.
+- The page tells the helper each new instruction (`setInstruction`); otherwise it explains the previous step.

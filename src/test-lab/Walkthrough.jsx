@@ -15,6 +15,11 @@ const FRESH_SECONDS = 10;
 // A sound alone holds the timer briefly, until the words arrive.
 const SOUND_MS = 2500;
 const MAX_SOUND_MS = 10000;
+const MAX_RECONNECTS = 3;
+const REFUSAL = {
+  en: 'I can’t tell you that, finding it is part of the test. I can explain what the question means.',
+  hi: 'यह मैं नहीं बता सकती, इसे ढूँढना टेस्ट का हिस्सा है। मैं सवाल का मतलब समझा सकती हूँ।',
+};
 
 /** Every word and line can be pointed at; only the server knows which one counts. */
 function CodeView({ code }) {
@@ -45,10 +50,15 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const hovered = useRef(null); // what the pointer is on, even before the window opens
   const step = steps[index];
 
-  // Voice help: connecting | on | off (off falls back to the browser's own recognition).
+  // Voice help: connecting | on | again (reconnecting) | off (only the Repeat button is left).
   const [voice, setVoice] = useState(stream ? 'connecting' : 'off');
   const [paused, setPaused] = useState(false);
   const [questions, setQuestions] = useState(0);
+  const [chat, setChat] = useState([]); // finished lines: { who, text }
+  const [now, setNow] = useState({ student: '', assistant: '' }); // lines still being spoken
+  const [talk, setTalk] = useState(''); // '' | hearing | answering
+  const chatEnd = useRef(null);
+  const reconnects = useRef(0);
   const assistant = useRef(null);
   const pausedAt = useRef(0);
   const answering = useRef(false);
@@ -64,6 +74,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const resume = () => {
     clearTimeout(resumeTimer.current);
     answering.current = false;
+    setTalk('');
     if (!pausedAt.current) return;
     openedAt.current += performance.now() - pausedAt.current;
     pausedTotal.current += performance.now() - pausedAt.current;
@@ -127,9 +138,13 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       // Words already heard, or an answer just given, hold the timer for longer than this.
       if (pausedAt.current && !soundSince.current) return;
       soundSince.current ||= performance.now();
-      if (performance.now() - soundSince.current < MAX_SOUND_MS) pause(SOUND_MS);
+      if (performance.now() - soundSince.current < MAX_SOUND_MS) {
+        setTalk('hearing');
+        pause(SOUND_MS);
+      }
     },
-    onHeard: () => {
+    onHeard: (text) => {
+      setNow((lines) => ({ ...lines, student: text }));
       soundSince.current = 0;
       if (!answering.current) pause(WAIT_MS);
     },
@@ -137,6 +152,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       if (answering.current || phase !== 'open') return;
       answering.current = true;
       answered.current = true;
+      setTalk('answering');
       setQuestions((n) => n + 1);
       log.add('question_answered', { step: step.id });
       pause(ANSWER_MS);
@@ -144,25 +160,38 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     onQuiet: () => {
       const wasAnswering = answering.current;
       answering.current = false;
+      setTalk('');
       if (wasAnswering) pause(FOLLOW_UP_MS);
       else resume();
     },
-    onRepeat: () => {
-      resume();
-      repeat();
+    onSaying: (text) => setNow((lines) => ({ ...lines, assistant: text })),
+    onBlocked: (text) => {
+      log.add('answer_blocked', { step: step.id, text });
+      setNow((lines) => ({ ...lines, assistant: '' }));
+      setChat((lines) => [...lines, { who: 'assistant', text: REFUSAL[lang] }]);
     },
-    onTranscript: (who, text) => log.add('voice', { step: step.id, who, text }),
-    context: () => ({ instruction: step.prompt[lang], code, secondsPerStep: step.seconds }),
-    onClosed: () => {
+    onTranscript: (who, text) => {
+      log.add('voice', { step: step.id, who, text });
+      setNow((lines) => ({ ...lines, [who]: '' }));
+      setChat((lines) => [...lines, { who, text }]);
+    },
+    // Never the code: the helper cannot give away what it does not know.
+    context: () => ({ instruction: step.prompt[lang], secondsPerStep: step.seconds }),
+    onClosed: (reason) => {
+      log.add('voice_closed', { step: step.id, reason });
       resume();
-      setVoice('off');
+      assistant.current?.close();
+      assistant.current = null;
+      setVoice(reconnects.current++ < MAX_RECONNECTS ? 'again' : 'off');
     },
   };
 
+  const connecting = voice === 'connecting' || voice === 'again';
   useEffect(() => {
-    if (!stream) return undefined;
+    if (!stream || !connecting) return undefined;
     let active = true;
-    const names = ['onSound', 'onHeard', 'onAnswering', 'onQuiet', 'onRepeat', 'onTranscript', 'context', 'onClosed'];
+    let mine = null;
+    const names = ['onSound', 'onHeard', 'onAnswering', 'onQuiet', 'onTranscript', 'onSaying', 'onBlocked', 'context', 'onClosed'];
     const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
     // Each new token is for the next model, in case one is out of free allowance.
     const connect = () => connectAssistant(stream, lang, api.voiceToken, events);
@@ -174,6 +203,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       })
       .then((connected) => {
         if (!active) return connected.close();
+        mine = connected;
         assistant.current = connected;
         setVoice('on');
       })
@@ -181,22 +211,31 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
         console.error('Voice help is off:', error.message);
         if (active) setVoice('off');
       });
-    return () => {
-      active = false;
-      clearTimeout(resumeTimer.current);
-      assistant.current?.close();
-      assistant.current = null;
-    };
+    // Once connected, the session outlives this effect: see the next one.
+    return () => { if (!mine) active = false; };
+  }, [connecting]);
+
+  useEffect(() => () => {
+    clearTimeout(resumeTimer.current);
+    assistant.current?.close();
+    assistant.current = null;
   }, []);
+
+  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'nearest' }); }, [chat, now, talk]);
 
   // A slow network must not hold up the test for long.
   useEffect(() => {
-    if (voice !== 'connecting') return undefined;
+    if (!connecting) return undefined;
     const timer = setTimeout(() => setVoice('off'), 15000);
     return () => clearTimeout(timer);
-  }, [voice]);
+  }, [connecting]);
 
-  // The microphone reaches the assistant only while the answer window is open.
+  // Not on every render: telling it anything during an answer would cut the answer off.
+  useEffect(() => {
+    if (phase === 'open' && voice === 'on') assistant.current?.setInstruction(step.prompt[lang]);
+  }, [phase, voice]);
+
+  // The microphone reaches the assistant while the answer window is open, plus what was said just before.
   useEffect(() => {
     assistant.current?.setListening(phase === 'open' && questions < MAX_QUESTIONS);
     if (phase !== 'open') {
@@ -295,7 +334,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const editing = step.kind === 'edit';
 
   return (
-    <div className="space-y-4" onPointerMove={track}>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="min-w-0 space-y-4" onPointerMove={track}>
       <div className="flex items-center justify-between text-sm font-bold">
         <span>Step {index + 1} of {steps.length}</span>
         <span role="timer" className="text-2xl tabular-nums">{phase === 'open' ? `${paused ? '⏸ ' : ''}${left}s` : '—'}</span>
@@ -332,13 +372,37 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
           Repeat ({MAX_REPEATS - asked} left)
         </button>
         <span className="text-sm opacity-70">
-          {voice === 'connecting' && 'Connecting voice help…'}
+          {connecting && (voice === 'again' ? 'Voice help dropped. Reconnecting…' : 'Connecting voice help…')}
           {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
-          {!usingAssistant && voice !== 'connecting' && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
+          {!usingAssistant && !connecting && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
         </span>
         {phase === 'done' && <span className="font-bold text-[#0EA874]">Done</span>}
         {phase === 'missed' && <span className="font-bold text-[#D94618]">Time is up</span>}
       </div>
+    </div>
+    <aside aria-label="Conversation" className="flex h-80 flex-col rounded-2xl border border-current/15 p-4 text-sm lg:h-[30rem]">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-extrabold">Conversation</h2>
+        <span role="status" className="font-bold text-[#2554E8]">
+          {talk === 'hearing' && 'Hearing you…'}
+          {talk === 'answering' && 'Answering…'}
+          {!talk && usingAssistant && phase === 'open' && 'Listening'}
+          {!talk && usingAssistant && phase === 'speaking' && 'Reading the question'}
+        </span>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto">
+        {!chat.length && !now.student && !now.assistant && (
+          <p className="opacity-70">What you say, and the answer, appear here. Speak in Hindi or English.</p>
+        )}
+        {[...chat, ...['student', 'assistant'].filter((who) => now[who]).map((who) => ({ who, text: now[who] }))].map((line, i) => (
+          <p key={i}>
+            <span className="block text-xs font-bold opacity-70">{line.who === 'student' ? 'You' : 'Helper'}</span>
+            {line.text}
+          </p>
+        ))}
+        <div ref={chatEnd} />
+      </div>
+    </aside>
     </div>
   );
 }

@@ -150,7 +150,7 @@ export default function LiveTestPage() {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className={`mx-auto px-4 py-8 ${stage === 'test' ? 'max-w-6xl' : 'max-w-3xl'}`}>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="font-display text-2xl font-extrabold">Live code test</h1>
         {stage === 'intro' ? (
