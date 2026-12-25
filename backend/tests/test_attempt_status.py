@@ -18,3 +18,9 @@ def test_invalid_status_move_is_rejected():
     attempt = Attempt("passed")
     with pytest.raises(ValueError):
         set_attempt_status(attempt, "in_progress")
+
+
+def test_rejected_status_requires_a_review_decision():
+    attempt = Attempt("under_review")
+    with pytest.raises(ValueError):
+        set_attempt_status(attempt, "rejected")

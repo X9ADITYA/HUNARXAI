@@ -131,3 +131,15 @@ class OutcomeRequest(BaseModel):
     model_config = camel_model()
     outcome: Literal["interviewed", "not_interviewed"]
     reason: str = ""
+
+
+class ReviewDecisionRequest(BaseModel):
+    model_config = camel_model()
+    decision: Literal["clear", "retest", "reject"]
+    reason: str = Field(min_length=20)
+
+    @model_validator(mode="after")
+    def validate_reason(self):
+        if len(self.reason.strip()) < 20:
+            raise ValueError("Decision reason must contain at least 20 characters.")
+        return self
