@@ -1,0 +1,31 @@
+{
+  "id": "att_01",
+  "roleId": "data-analyst",
+  "number": 1,
+  "attemptsLeft": 1,
+  "status": "in_progress",
+  "lang": "hi",
+  "currentLevel": 2,
+  "serverNow": "2027-01-05T09:00:00Z",
+  "endsAt": "2027-01-05T09:20:00Z",
+  "level": {
+    "number": 2,
+    "title": { "en": "Shop sales", "hi": "दुकान की बिक्री" },
+    "instructions": { "en": "Use the sales table.", "hi": "बिक्री की तालिका का उपयोग करें।" },
+    "dataset": {
+      "tables": [
+        { "name": "sales", "columns": ["id", "city", "amount"], "rows": [[1, "Nashik", 450]] }
+      ]
+    },
+    "questions": [
+      {
+        "id": "q4",
+        "type": "sql",
+        "prompt": { "en": "Find total sales per city.", "hi": "हर शहर की कुल बिक्री निकालें।" },
+        "starterCode": "SELECT ",
+        "points": 15
+      }
+    ]
+  },
+  "answers": { "q4": { "value": "SELECT city FROM sales", "revision": 3 } }
+}

@@ -1,0 +1,9 @@
+{
+  "attemptId": "att_01",
+  "status": "passed",
+  "total": 74,
+  "passMark": 60,
+  "breakdown": [{ "skill": "SQL basics", "score": 18, "max": 20 }],
+  "feedback": [{ "questionId": "q4", "text": { "en": "Good work.", "hi": "अच्छा काम।" } }],
+  "attemptsLeft": 1
+}

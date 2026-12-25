@@ -1,0 +1,7 @@
+{
+  "questions": [
+    { "id": "v1", "text": { "en": "Explain your cleaning step.", "hi": "अपने सफाई चरण समझाइए।" }, "seconds": 75, "answered": false }
+  ],
+  "change": { "questionId": "q8", "instruction": { "en": "Include the new city.", "hi": "नया शहर शामिल करें।" }, "startingCode": "SELECT * FROM sales;", "type": "sql" },
+  "private": { "seed": "example-only" }
+}
