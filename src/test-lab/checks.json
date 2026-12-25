@@ -1,0 +1,6 @@
+{
+  "face": { "en": "Look straight at the camera.", "hi": "सीधे कैमरे की ओर देखिए।" },
+  "left": { "en": "Slowly turn your head to your left.", "hi": "धीरे से अपना सिर बाईं ओर घुमाइए।" },
+  "right": { "en": "Now turn your head to your right.", "hi": "अब अपना सिर दाईं ओर घुमाइए।" },
+  "voice": { "en": "Now read the sentence on the screen aloud.", "hi": "अब स्क्रीन पर लिखा वाक्य ज़ोर से पढ़िए।" }
+}

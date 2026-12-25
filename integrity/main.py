@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import config
+import hearing
 import judge0
 import live
 import livetest
@@ -130,6 +131,15 @@ class LiveReviewRequest(BaseModel):
     mimeType: str = "video/webm"
 
 
+class LiveTokenRequest(BaseModel):
+    attempt: int = 0
+
+
+class HearRequest(BaseModel):
+    audio: str
+    lang: str = "en"
+
+
 class SuggestRequest(BaseModel):
     title: str
     description: str
@@ -158,6 +168,11 @@ def live_review(request: LiveReviewRequest):
     return review.review(request.events, request.video, request.mimeType)
 
 
+@app.post("/integrity/live/hear", dependencies=[Depends(require_key)])
+def live_hear(request: HearRequest):
+    return hearing.transcribe(request.audio, request.lang)
+
+
 @app.post("/integrity/live/suggest", dependencies=[Depends(require_key)])
 def live_suggest(request: SuggestRequest):
     return review.suggest(request.title, request.description, livetest.catalog())
@@ -169,9 +184,9 @@ def live_check(request: LiveCheckRequest):
 
 
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])
-def live_token():
+def live_token(request: LiveTokenRequest):
     """A one-use token for voice help in the live code test."""
-    return live.mint()
+    return live.mint(request.attempt)
 
 
 @app.post("/integrity/realtime-token", dependencies=[Depends(require_key)])

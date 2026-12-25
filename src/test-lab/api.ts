@@ -57,6 +57,9 @@ export async function startLiveTest(lang: Lang, testId = 'python-1') {
         method: 'PUT', headers: { ...auth, 'Content-Type': 'application/octet-stream' }, body: piece,
       }), 4, 2000),
     finish: (chunks: number): Promise<Finished> => retry(() => post(`${root}/finish`, { chunks })),
+    /** What was said in a short recording, for the microphone check. */
+    hear: async (wav: Blob): Promise<string> =>
+      (await send(`${root}/hear`, { method: 'POST', headers: { ...auth, 'Content-Type': 'audio/wav' }, body: wav })).text,
     voiceToken: (): Promise<{ token: string; model: string }> => post(`${root}/voice-token`),
   };
 }

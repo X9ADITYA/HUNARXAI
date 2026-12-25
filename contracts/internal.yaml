@@ -35,6 +35,36 @@ components:
 security:
   - serviceKey: []
 paths:
+  /integrity/live/hear:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - audio
+              properties:
+                audio:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: What was said, and which service heard it
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                - source
+                properties:
+                  text:
+                    type: string
+                  source:
+                    type: string
   /integrity/live/catalog:
     get:
       summary: Live tests
@@ -175,6 +205,16 @@ paths:
                     type: boolean
   /integrity/live-token:
     post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attempt:
+                  type: integer
+                  description: How many tokens this test already had; each gets the next model
       responses:
         '200':
           description: One-use voice token

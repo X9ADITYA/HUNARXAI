@@ -11,7 +11,8 @@ import config
 import judge0
 
 TOKEN_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens"
-DEFAULT_MODEL = "gemini-live-1"
+# Each has its own free allowance. A browser that cannot connect asks again and gets the next one.
+MODELS = ("gemini-4-live", "gemini-3.1-flash-live-preview", "gemini-3.8-live")
 
 SYSTEM = (
     "You are the voice helper inside a timed coding test for students in India. "
@@ -33,12 +34,12 @@ TOOLS = [
 ]
 
 
-def mint() -> dict:
+def mint(attempt: int = 0) -> dict:
     """A token for one voice session: {token, model, expiresAt}."""
     key = config.env("GEMINI_API_KEY")
     if not key:
         raise judge0.RunnerBusy("Voice is not configured")
-    model = config.env("REALTIME_MODEL") or DEFAULT_MODEL
+    model = (config.env("REALTIME_MODEL") if attempt == 0 else "") or MODELS[attempt % len(MODELS)]
     now = datetime.now(timezone.utc)
     expires = (now + timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {
@@ -47,7 +48,11 @@ def mint() -> dict:
         "newSessionExpireTime": (now + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "bidiGenerateContentSetup": {
             "model": "models/" + model,
-            "generationConfig": {"responseModalities": ["AUDIO"]},
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                # The same voice as the recorded instructions (scripts/make_audio.py).
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+            },
             "systemInstruction": {"parts": [{"text": SYSTEM}]},
             "tools": [{"functionDeclarations": TOOLS}],
             "inputAudioTranscription": {},

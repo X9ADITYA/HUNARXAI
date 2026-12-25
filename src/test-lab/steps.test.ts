@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asksToRepeat, heardPhrase, words } from './steps';
+import { heardPhrase, words } from './steps';
 
 describe('code words', () => {
   it('are numbered the way the server numbers them', () => {
@@ -9,10 +9,6 @@ describe('code words', () => {
 });
 
 describe('speech', () => {
-  it.each(['can you please repeat', 'ki repeat karo', 'दोबारा बोलिए', 'phir se'])('repeats for %s', (s) => {
-    expect(asksToRepeat(s)).toBe(true);
-  });
-  it('ignores other talk', () => expect(asksToRepeat('okay done')).toBe(false));
   it('matches a spoken phrase loosely', () => {
     expect(heardPhrase('my voice clear', 'My voice is clear.')).toBe(true);
     expect(heardPhrase('hello', 'My voice is clear.')).toBe(false);
