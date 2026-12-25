@@ -4,7 +4,7 @@
  */
 
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { firebaseReady, signOutFirebase } from './auth/firebase';
 import { clearSession, loadSession } from './auth/session';
 import {
@@ -62,12 +62,23 @@ import {
   OpportunityDrawer,
 } from './components/DetailDrawers';
 
-// Menu entries that are pages of their own. The two old ids can still be in saved notifications.
+const TestsPage = lazy(() => import('./tests/TestsPage'));
+const StudentJobs = lazy(() => import('./hiring/StudentJobs'));
+const PeerSessions = lazy(() => import('./peer/PeerSessions'));
+
+// Menu entries with an address of their own. The two old ids can still be in saved notifications.
 const PAGES = {
   tests: '/student/tests',
   jobs: '/student/jobs',
   'entry-test': '/student/tests',
   'final-lab': '/student/tests',
+};
+
+// What those addresses show beside the menu. A running test is not here: it takes the whole window.
+const SHOWN = {
+  '/student/tests': { menu: 'tests', Page: TestsPage },
+  '/student/jobs': { menu: 'jobs', Page: StudentJobs },
+  '/student/peer': { menu: 'tests', Page: PeerSessions },
 };
 
 function loadStored(key, fallback) {
@@ -90,6 +101,11 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const shown = SHOWN[pathname.replace(/\/+$/, '')];
+  const menuView = shown?.menu ?? activeView;
+  const menuRole = shown ? 'student' : workspaceRole;
+  const leavePage = () => { if (shown) navigate('/student'); };
   const [session, setSession] = useState(() => loadSession());
   const [demoSignedIn, setIsSignedIn] = useState(() =>
     loadStored('benchwork_v2_signed_in', true)
@@ -200,6 +216,7 @@ export default function App() {
   };
 
   const handleSwitchWorkspaceRole = (role) => {
+    leavePage();
     setWorkspaceRole(role);
     if (role === 'company') {
       setActiveView('company-board');
@@ -216,6 +233,7 @@ export default function App() {
   };
 
   const handleSelectCategory = (cat) => {
+    leavePage();
     setWorkspaceRole('student');
     setActiveView('explore');
     setActiveCategory(cat);
@@ -223,7 +241,12 @@ export default function App() {
   };
 
   const handleSelectView = (view) => {
+    window.scrollTo({ top: 0 });
     if (PAGES[view]) return navigate(PAGES[view]);
+    if (shown) {
+      setWorkspaceRole('student');
+      leavePage();
+    }
     setActiveView(view);
     if (view === 'explore') setActiveCategory('all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -347,6 +370,13 @@ export default function App() {
   const unreadMessages = threads.filter((t) => t.unread).length;
 
   const renderMainContent = () => {
+    if (shown) {
+      return (
+        <Suspense fallback={<div className="p-8 text-center" role="status">Loading…</div>}>
+          <shown.Page key={`${pathname} ${lang}`} inApp lang={lang} />
+        </Suspense>
+      );
+    }
     if (activeView === 'learning') {
       return <LearningModulesView lang={lang} />;
     }
@@ -543,9 +573,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F4F7FF] text-[#1B2559] dark:bg-[#0D1429] dark:text-[#E8EDFF]">
       <Sidebar
-        activeView={activeView}
+        activeView={menuView}
         onSelectView={handleSelectView}
-        workspaceRole={workspaceRole}
+        workspaceRole={menuRole}
         t={t}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((prev) => !prev)}
@@ -560,9 +590,9 @@ export default function App() {
 
       <div className="pl-[64px] md:pl-[244px] flex flex-col min-h-screen min-w-0 transition-[padding] duration-200">
         <TopWorkspaceBar
-          activeView={activeView}
+          activeView={menuView}
           activeCategory={activeCategory}
-          workspaceRole={workspaceRole}
+          workspaceRole={menuRole}
           onSwitchWorkspaceRole={handleSwitchWorkspaceRole}
           lang={lang}
           onToggleLang={() => {
@@ -578,7 +608,8 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={(q) => {
             setSearchQuery(q);
-            if (activeView !== 'explore' && q.trim()) {
+            if (menuView !== 'explore' && q.trim()) {
+              leavePage();
               setActiveView('explore');
             }
           }}

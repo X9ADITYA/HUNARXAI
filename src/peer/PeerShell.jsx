@@ -36,8 +36,9 @@ export function useServerNow(offset) {
   return local + offset;
 }
 
-/** Page frame that shows `children(api)` once a student is signed in. `quiet` hides the links during a test. */
-export default function PeerShell({ lang, onLang, wide, quiet, children }) {
+/** Page frame that shows `children(api)` once a student is signed in. `quiet` hides the links during a test, `inApp` says the menu is beside it. */
+export default function PeerShell({ lang, onLang, wide, quiet, inApp, children }) {
+  const Frame = inApp ? 'div' : 'main';
   const t = TEXT[lang];
   const [api, setApi] = useState(null);
   const [asked, setAsked] = useState(false);
@@ -50,7 +51,7 @@ export default function PeerShell({ lang, onLang, wide, quiet, children }) {
   useEffect(() => { signIn(studentToken); }, [signIn]);
 
   return (
-    <main lang={lang} className={`mx-auto space-y-4 px-4 py-6 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>
+    <Frame lang={lang} className={`mx-auto space-y-4 ${inApp ? 'max-w-5xl pb-10' : `px-4 py-6 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-xl font-extrabold sm:text-2xl">{t.title}</h1>
         <div className="flex items-center gap-4 text-sm font-bold">
@@ -66,6 +67,6 @@ export default function PeerShell({ lang, onLang, wide, quiet, children }) {
           <button type="button" disabled={busy} onClick={() => signIn(() => demoToken('student-a'))} className={`${secondary} ml-2`}>{t.useDemo}</button>
         </div>
       )}
-    </main>
+    </Frame>
   );
 }
