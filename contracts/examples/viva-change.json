@@ -1,0 +1,11 @@
+{
+  "status": "change",
+  "endsAt": "2027-01-05T10:08:00Z",
+  "questions": [],
+  "change": {
+    "questionId": "v1",
+    "instruction": { "en": "Include cancelled orders.", "hi": "रद्द किए गए ऑर्डर शामिल करें।" },
+    "startingCode": "SELECT city, amount FROM sales;",
+    "type": "sql"
+  }
+}

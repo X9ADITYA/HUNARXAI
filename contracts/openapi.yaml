@@ -1,0 +1,563 @@
+openapi: 3.0.3
+info:
+  title: Proof Over Pedigree Public API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+    description: Local backend
+  - url: https://api.example.com
+    description: Deployed backend
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LocalizedText:
+      type: object
+      required: [en, hi]
+      properties:
+        en: { type: string }
+        hi: { type: string }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, VALIDATION, NO_ATTEMPTS_LEFT, WRONG_STATE, NOT_PASSED, INVITE_EXPIRED, IDENTITY_LOCKED, RUNNER_BUSY]
+            message: { type: string }
+    RunResult:
+      type: object
+      required: [status, stdout, stderr, tests]
+      properties:
+        status: { type: string, enum: [ok, error, timeout] }
+        stdout: { type: string }
+        stderr: { type: string }
+        tests:
+          type: array
+          items:
+            type: object
+            required: [name, passed]
+            properties:
+              name: { type: string }
+              passed: { type: boolean }
+    Attempt:
+      type: object
+      required: [id, roleId, number, attemptsLeft, status, lang, currentLevel, serverNow, endsAt, level, answers]
+      properties:
+        id: { type: string }
+        roleId: { type: string }
+        number: { type: integer }
+        attemptsLeft: { type: integer }
+        status: { type: string, enum: [in_progress, viva, scoring, passed, failed, under_review, rejected, retest] }
+        lang: { type: string, enum: [hi, en] }
+        currentLevel: { type: integer, nullable: true }
+        serverNow: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true }
+        level: { type: object, nullable: true, additionalProperties: true }
+        answers: { type: object, additionalProperties: true }
+    Result:
+      type: object
+      required: [attemptId, status, total, passMark, breakdown, feedback, attemptsLeft]
+      properties:
+        attemptId: { type: string }
+        status: { type: string, enum: [passed, failed, scoring, under_review, rejected] }
+        total: { type: integer, nullable: true }
+        passMark: { type: integer }
+        breakdown: { type: array, items: { type: object, additionalProperties: true } }
+        feedback: { type: array, items: { type: object, additionalProperties: true } }
+        attemptsLeft: { type: integer }
+    BlindCard:
+      type: object
+      required: [candidateCode, total, breakdown, integrity, reason, inviteStatus]
+      properties:
+        candidateCode: { type: string }
+        total: { type: integer }
+        breakdown: { type: array, items: { type: object, additionalProperties: true } }
+        integrity: { type: string, enum: [clear, reviewed] }
+        reason: { $ref: '#/components/schemas/LocalizedText' }
+        inviteStatus: { type: string, nullable: true, enum: [pending, accepted, declined, expired, null] }
+  responses:
+    Unauthorized:
+      description: Authentication error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/demo-login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string }
+      responses:
+        '200':
+          description: Signed demo login
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, user]
+                properties:
+                  token: { type: string }
+                  user:
+                    type: object
+                    required: [id, type, candidateCode]
+                    properties:
+                      id: { type: string }
+                      type: { type: string, enum: [student, employer, reviewer] }
+                      candidateCode: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/roles:
+    get:
+      responses:
+        '200':
+          description: Roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, active, attemptsLeft]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    active: { type: boolean }
+                    attemptsLeft: { type: integer }
+  /api/lessons:
+    get:
+      parameters:
+        - in: query
+          name: roleId
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lessons
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object, additionalProperties: true }
+  /api/practice/{id}/run:
+    post:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Practice run, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
+  /api/jobs:
+    get:
+      responses:
+        '200':
+          description: Jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, company, roleId, canApply, applied]
+                  properties:
+                    id: { type: string }
+                    title: { type: string }
+                    company: { type: string }
+                    roleId: { type: string }
+                    canApply: { type: boolean }
+                    applied: { type: boolean }
+  /api/jobs/{id}/apply:
+    post:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attemptId]
+              properties:
+                attemptId: { type: string }
+      responses:
+        '200':
+          description: Application
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applicationId]
+                properties:
+                  applicationId: { type: string }
+  /api/attempts:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleId, lang, consent]
+              properties:
+                roleId: { type: string }
+                lang: { type: string, enum: [hi, en] }
+                consent: { type: boolean, enum: [true] }
+      responses:
+        '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
+  /api/attempts/{id}:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
+  /api/attempts/{id}/draft:
+    put:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionId, value, revision]
+              properties:
+                questionId: { type: string }
+                value: { type: string, maxLength: 20000 }
+                revision: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Stored revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer }
+  /api/attempts/{id}/run:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionId, code]
+              properties:
+                questionId: { type: string }
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Run result, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
+  /api/attempts/{id}/levels/{n}/submit:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: n, required: true, schema: { type: integer, minimum: 1, maximum: 3 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId, answers]
+              properties:
+                clientId: { type: string, format: uuid }
+                answers: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
+  /api/attempts/{id}/events:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 50
+                  items: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Accepted event ids
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: array, items: { type: string, format: uuid } }
+  /api/attempts/{id}/events/{clientId}/snapshot:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: clientId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshotId]
+                properties:
+                  snapshotId: { type: string }
+  /api/attempts/{id}/result:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /api/attempts/{id}/viva:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Viva
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, endsAt, questions, change]
+                properties:
+                  status: { type: string, enum: [preparing, questions, change, done] }
+                  endsAt: { type: string, format: date-time, nullable: true }
+                  questions: { type: array, items: { type: object, additionalProperties: true } }
+                  change: { type: object, nullable: true, additionalProperties: true }
+  /api/attempts/{id}/viva/answers:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId, questionId, text, mode]
+              properties:
+                clientId: { type: string, format: uuid }
+                questionId: { type: string }
+                text: { type: string, maxLength: 20000 }
+                mode: { type: string, enum: [text, voice] }
+      responses:
+        '200': { description: Viva, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/attempts/{id}/viva/run:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Run result, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
+  /api/attempts/{id}/viva/change:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId, code]
+              properties:
+                clientId: { type: string, format: uuid }
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
+  /api/attempts/{id}/viva/realtime-token:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Realtime token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, url, model, expiresAt]
+                properties:
+                  token: { type: string }
+                  url: { type: string, format: uri }
+                  model: { type: string }
+                  expiresAt: { type: string, format: date-time }
+  /api/invites:
+    get:
+      responses:
+        '200':
+          description: Student invites
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object, additionalProperties: true }
+  /api/invites/{id}/respond:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, decline] }
+      responses:
+        '200': { description: Invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/employer/jobs:
+    get:
+      responses:
+        '200': { description: Employer jobs, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
+  /api/employer/jobs/{id}/candidates:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Blind cards, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BlindCard' } } } } }
+  /api/employer/jobs/{id}/candidates/{candidateCode}:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: candidateCode, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Blind report, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/employer/jobs/{id}/invites:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Employer invites, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateCode]
+              properties:
+                candidateCode: { type: string }
+      responses:
+        '200': { description: Employer invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/employer/invites/{id}/identity:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Identity, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/employer/invites/{id}/outcome:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [interviewed, not_interviewed] }
+                reason: { type: string }
+      responses:
+        '200': { description: Employer invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/employer/jobs/{id}/comparison:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Comparison, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/reviews:
+    get:
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending] }
+      responses:
+        '200': { description: Reviews, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
+  /api/reviews/{id}:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Review detail, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /api/reviews/{id}/snapshots/{snapshotId}:
+    get:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: snapshotId, required: true, schema: { type: string } }
+      responses:
+        '200': { description: JPEG snapshot, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+  /api/reviews/{id}/decision:
+    post:
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [clear, retest, reject] }
+                reason: { type: string, minLength: 20 }
+      responses:
+        '200': { description: Review detail, content: { application/json: { schema: { type: object, additionalProperties: true } } } }

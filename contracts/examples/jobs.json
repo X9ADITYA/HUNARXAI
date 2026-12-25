@@ -1,0 +1,10 @@
+[
+  {
+    "id": "job-1",
+    "title": "Junior Data Analyst",
+    "company": "Made-up Analytics Pvt Ltd",
+    "roleId": "data-analyst",
+    "canApply": true,
+    "applied": false
+  }
+]
