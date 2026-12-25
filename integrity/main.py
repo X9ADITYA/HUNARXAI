@@ -8,6 +8,9 @@ from pydantic import BaseModel
 import config
 import judge0
 import runner
+import scoring
+import tasks
+import viva
 from practice import PRACTICE
 
 app = FastAPI(title="Proof Over Pedigree Integrity", version="1.0.0")
@@ -59,7 +62,11 @@ class PracticeRequest(BaseModel):
 
 @app.post("/integrity/run", dependencies=[Depends(require_key)])
 def run(request: RunRequest):
-    question = request.private.get("questions", {}).get(request.questionId)
+    if request.kind == "change":
+        # One change task per viva, so its id does not matter.
+        question = request.private.get("change")
+    else:
+        question = request.private.get("questions", {}).get(request.questionId)
     if question is None:
         raise HTTPException(status_code=404, detail="Unknown question")
     return runner.run_tests(question, request.code, "sample")
@@ -71,3 +78,45 @@ def practice_run(request: PracticeRequest):
     if question is None:
         raise HTTPException(status_code=404, detail="Unknown practice task")
     return runner.run_tests(question, request.code, "sample")
+
+
+class TasksRequest(BaseModel):
+    roleId: str
+    seed: str
+    attemptNumber: int
+
+
+@app.post("/integrity/tasks", dependencies=[Depends(require_key)])
+def make_tasks(request: TasksRequest):
+    if request.roleId != "data-analyst":
+        raise HTTPException(status_code=404, detail="Unknown role")
+    return {"levels": tasks.generate(request.seed, request.attemptNumber)}
+
+
+class VivaRequest(BaseModel):
+    levels: list
+    answers: dict
+
+
+class EvaluateRequest(BaseModel):
+    levels: list
+    answers: dict
+    viva: dict
+    events: list
+    timings: list
+
+
+@app.post("/integrity/viva", dependencies=[Depends(require_key)])
+def make_viva(request: VivaRequest):
+    return viva.prepare(request.levels, request.answers)
+
+
+@app.post("/integrity/evaluate", dependencies=[Depends(require_key)])
+def evaluate(request: EvaluateRequest):
+    return scoring.evaluate(request.levels, request.answers, request.viva, request.events, request.timings)
+
+
+@app.post("/integrity/realtime-token", dependencies=[Depends(require_key)])
+def realtime_token():
+    # Voice is not built yet. 503 makes the frontend fall back to text.
+    raise judge0.RunnerBusy("Voice is not configured")

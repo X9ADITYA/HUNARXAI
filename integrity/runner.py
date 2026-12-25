@@ -157,3 +157,17 @@ def run_tests(question: dict, code: str, mode: str):
         "stderr": stderr[:2000],
         "tests": [{"name": t["name"], "passed": ok} for t, ok in zip(tests, passed)],
     }
+
+
+def run_hidden(question: dict, code: str):
+    """(passed, values) for each hidden test. values is None where the code failed."""
+    tests = [t for t in question["tests"] if not t["sample"]]
+    if not code.strip():
+        return [False] * len(tests), [None] * len(tests)
+    _, _, items = execute(question["type"], code, [t["data"] for t in tests])
+    values = [item.get("value") for item in items] or [None] * len(tests)
+    passed = [
+        v is not None and matches(v, t["expected"], question["type"], question.get("ordered", False))
+        for t, v in zip(tests, values)
+    ]
+    return passed, values
