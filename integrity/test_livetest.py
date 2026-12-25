@@ -68,3 +68,20 @@ def test_sql_cannot_change_or_read_anything_else():
 def test_every_test_has_four_actions():
     for item in livetest.catalog():
         assert len(livetest.generate("x", item["id"])["public"]["steps"]) == 4
+
+
+def test_other_correct_ways_to_count_are_accepted():
+    code = livetest.PYTHON_2
+    counter = code.replace("passed = []", "passed = 0").replace("passed.append(name)", "passed += 1").replace("sorted(passed)", "passed")
+    assert passes("python-2", "count", code=counter)
+    assert passes("python-2", "count", code=code.replace("return sorted(passed)", "count = len(passed)\n    return count"))
+    assert passes("python-2", "count", code=code.replace("sorted(passed)", "sum(1 for s in marks.values() if s >= limit)"))
+    for wrong in ("passed", "len(marks)", "limit"):
+        assert not passes("python-2", "count", code=code.replace("sorted(passed)", wrong))
+
+
+def test_sql_column_order_does_not_matter():
+    query = "SELECT COUNT(*), city FROM sales GROUP BY city"
+    assert passes("sql-2", "count", code=query)
+    assert passes("sql-2", "having", code=query + " HAVING COUNT(*) > 1")
+    assert not passes("sql-2", "having", code=query)

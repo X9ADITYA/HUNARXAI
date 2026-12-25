@@ -113,6 +113,14 @@ export default function LiveTestPage() {
     };
   }, [stage, faceReader]);
 
+  // Leaving now would lose the attempt, so the browser asks first.
+  useEffect(() => {
+    if (stage !== 'test' && stage !== 'saving') return undefined;
+    const ask = (event) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [stage]);
+
   const finished = async () => {
     setStage('saving');
     setError('');
