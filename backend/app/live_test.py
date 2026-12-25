@@ -29,7 +29,7 @@ MAX_PAUSE_SECONDS = 240  # voice questions pause the timer in the browser; one a
 MAX_EVENTS = 5000
 MAX_CHUNKS = 720  # one hour of five-second pieces
 MAX_RECORDING_BYTES = 100 * 1024 * 1024
-MAX_VOICE_TOKENS = 3
+MAX_VOICE_TOKENS = 6
 MAX_HEARS = 12  # sentences written down for the microphone check
 MAX_SENTENCE_BYTES = 500_000  # about fifteen seconds
 

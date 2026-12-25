@@ -12,14 +12,19 @@ export type AssistantEvents = {
   onAnswering: () => void;
   /** It finished (or decided the speech was not for it). */
   onQuiet: () => void;
-  onRepeat: () => void;
   onTranscript: (who: 'student' | 'assistant', text: string) => void;
+  /** The answer so far, while it is still being spoken. */
+  onSaying: (text: string) => void;
+  /** The answer gave something away and was cut off. */
+  onBlocked: (text: string) => void;
   /** What the student is working on right now. */
   context: () => Record<string, unknown>;
-  onClosed: () => void;
+  onClosed: (reason: string) => void;
 };
 
 export type Assistant = {
+  /** Without this it explains the step it last looked up, not the current one. */
+  setInstruction: (text: string) => void;
   setListening: (on: boolean) => void;
   stopTalking: () => void;
   close: () => void;
@@ -39,6 +44,24 @@ export function pcmToFloat(base64: string): Float32Array<ArrayBuffer> {
     out[i] = (value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
   }
   return out;
+}
+
+// The rules tell the helper never to say these. Models slip, so the page checks too.
+const GIVEAWAYS = [
+  /\b(WHERE|ORDER BY|GROUP BY|HAVING|SELECT|FROM|LIMIT|DESC|ASC|COUNT|SUM|AVG|JOIN|DISTINCT)\b/, // SQL as code, not "where"
+  /\b(bracket|brackets|parenthesis|parentheses|colon|indentation|def|keyword is)\b/i,
+  /\bline (number )?(\d+|one|two|three|four|five|six)\b/i,
+  /\b(first|second|third|fourth|last) line\b/i,
+  /\b(next to|right after|just after|near|beside) the\b/i,
+  /कोष्ठक|ब्रैकेट|पहली लाइन|दूसरी लाइन|तीसरी लाइन|आखिरी लाइन|नाम के (पास|बाद|साथ|आगे)/,
+];
+
+/** True if an answer gives something away that the instruction itself does not say. */
+export function givesAway(answer: string, instruction: string): boolean {
+  return GIVEAWAYS.some((pattern) => {
+    const found = answer.match(pattern);
+    return !!found && !instruction.toLowerCase().includes(found[0].toLowerCase());
+  });
 }
 
 export async function connectAssistant(
@@ -61,6 +84,9 @@ export async function connectAssistant(
   // It looked up the instruction and has not spoken yet. Gemini ends a turn at that point.
   let awaitingAnswer = false;
   let closed = false;
+  // The step ended during an answer: the rest of it must not play over the next instruction.
+  let dropping = false;
+  let instruction = '';
   let heard = '';
   let said = '';
 
@@ -116,7 +142,6 @@ export async function connectAssistant(
               call.name === 'get_current_instruction' ? { ...events.context(), pageLanguage: lang } : { ok: true };
             session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
             if (call.name === 'get_current_instruction') awaitingAnswer = true;
-            if (call.name === 'repeat_instruction') events.onRepeat();
             if (call.name === 'ignore_speech') events.onQuiet();
           }
         }
@@ -124,12 +149,25 @@ export async function connectAssistant(
         if (!content) return;
         if (content.inputTranscription?.text) {
           heard += content.inputTranscription.text;
+          dropping = false;
           turnDone = false;
           events.onHeard(heard.trim());
         }
-        if (content.outputTranscription?.text) said += content.outputTranscription.text;
+        if (content.outputTranscription?.text && !dropping) {
+          said += content.outputTranscription.text;
+          if (givesAway(said, instruction)) {
+            events.onBlocked(said.trim());
+            said = '';
+            stopTalking();
+            dropping = true;
+            turnDone = true;
+            events.onQuiet();
+          } else {
+            events.onSaying(said.trim());
+          }
+        }
         for (const part of content.modelTurn?.parts ?? []) {
-          if (part.inlineData?.data) {
+          if (part.inlineData?.data && !dropping) {
             turnDone = false;
             awaitingAnswer = false;
             events.onAnswering();
@@ -139,6 +177,7 @@ export async function connectAssistant(
         if (content.interrupted) stopTalking();
         if (content.turnComplete && !awaitingAnswer) {
           turnDone = true;
+          dropping = false;
           flush();
           quietIfFinished();
         }
@@ -148,7 +187,8 @@ export async function connectAssistant(
         refused(new Error(`Voice help refused: ${event.code} ${event.reason}`));
         if (!closed && live) {
           console.error('Voice help closed:', event.code, event.reason);
-          events.onClosed();
+          closed = true;
+          events.onClosed(`${event.code} ${event.reason}`.slice(0, 200));
         }
       },
     },
@@ -178,27 +218,55 @@ export async function connectAssistant(
   const node = new AudioWorkletNode(microphone, 'pcm');
   let room = 0.01; // how loud this room is when nobody speaks
   let loud = 0;
+  const send = (data: Int16Array) => session.sendRealtimeInput({
+    audio: { data: toBase64(new Uint8Array(data.buffer as ArrayBuffer)), mimeType: 'audio/pcm;rate=16000' },
+  });
+  // The last 5 seconds before listening starts: students also ask while the question is being read out.
+  let early: { data: Int16Array; level: number }[] = [];
   node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
-    if (!listening || closed) return;
+    if (closed) return;
     const level = loudness(data);
+    if (!listening) {
+      early = [...early, { data, level }].slice(-50);
+      return;
+    }
     if (level > Math.max(0.015, room * 3)) {
       if (++loud >= 3) events.onSound();
     } else {
       loud = 0;
       room = room * 0.95 + level * 0.05;
     }
-    session.sendRealtimeInput({
-      audio: { data: toBase64(new Uint8Array(data.buffer)), mimeType: 'audio/pcm;rate=16000' },
-    });
+    send(data);
   };
   microphone.createMediaStreamSource(stream).connect(node);
 
   return {
+    setInstruction(text) {
+      instruction = text;
+      if (closed) return;
+      session.sendClientContent({
+        turns: [{ role: 'user', parts: [{ text: `[The test moved on. The instruction is now: "${text}"]` }] }],
+        turnComplete: false,
+      });
+    },
     setListening(on) {
       if (listening && !on && !closed) session.sendRealtimeInput({ audioStreamEnd: true });
+      if (on && !listening && !closed) {
+        const isLoud = ({ level }: { level: number }) => level > Math.max(0.015, room * 3);
+        if (early.filter(isLoud).length >= 4) {
+          early.slice(Math.max(0, early.findIndex(isLoud) - 2)).forEach(({ data }) => send(data));
+          events.onSound();
+        }
+        early = [];
+        dropping = false;
+      }
       listening = on;
     },
-    stopTalking,
+    stopTalking() {
+      dropping = !turnDone;
+      flush();
+      stopTalking();
+    },
     close() {
       closed = true;
       listening = false;
