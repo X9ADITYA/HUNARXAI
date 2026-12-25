@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { explain, firebaseReady, signIn, signOutFirebase } from './firebase';
+import { afterLogin, HOME } from './gate';
 import { clearSession, loadSession } from './session';
+import { SoftwareSymbol } from '../components/BrandMark';
 
-const HOME = { student: '/student', employer: '/employer', reviewer: '/reviewer' };
 const field = 'min-h-11 w-full rounded-xl border border-[#C9D5F5] bg-white px-3 text-[#1B2559]';
 const primary = 'min-h-11 w-full rounded-xl bg-[#2554E8] px-5 font-bold text-white disabled:opacity-50';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState(() => loadSession());
-  const [accountType, setAccountType] = useState('student');
+  const next = new URLSearchParams(window.location.search).get('next');
+  const [accountType, setAccountType] = useState(next?.startsWith('/employer') ? 'employer' : 'student');
   const [create, setCreate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,7 +22,7 @@ export default function LoginPage() {
     setError('');
     try {
       const result = await signIn(method, accountType);
-      navigate(HOME[result.user.type]);
+      navigate(afterLogin(result.user.type, next), { replace: true });
     } catch (problem) {
       setError(explain(problem));
     } finally {
@@ -42,7 +44,14 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto max-w-sm space-y-4 px-4 py-10">
-      <h1 className="font-display text-2xl font-extrabold">Sign in to HunarX</h1>
+      <div className="flex items-center gap-3">
+        <SoftwareSymbol className="h-11 w-11 shrink-0" />
+        <div>
+          <h1 className="font-display text-2xl font-extrabold">Sign in to HunarX</h1>
+          <p className="text-sm font-semibold text-[#C84316]">Proof over pedigree</p>
+        </div>
+      </div>
+      <p className="text-sm">Students take skill tests, earn badges and apply for jobs. Employers see proof of skill, not college names.</p>
 
       {session ? (
         <div className="space-y-3">
@@ -89,6 +98,7 @@ export default function LoginPage() {
           </p>
         </>
       )}
+      <p className="border-t border-[#DDE5FA] pt-3 text-center text-sm"><Link to="/admin" className="font-bold underline">Admin panel</Link></p>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
     </main>
   );

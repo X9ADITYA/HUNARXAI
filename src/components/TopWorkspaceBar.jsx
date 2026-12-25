@@ -1,25 +1,12 @@
-import { Building2, Globe, GraduationCap, LogIn, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Globe, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-const ROLES = [
-  { to: '/student', label: 'roleStudent', Icon: GraduationCap },
-  { to: '/employer', label: 'roleCompany', Icon: Building2 },
-  { to: '/reviewer', label: 'roleReviewer', Icon: ShieldAlert },
-];
 const button = 'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[13px] font-bold';
 
 export function TopWorkspaceBar({ t, onToggleLang, user, onSignOut }) {
   return (
     <header className="sticky top-0 z-20 border-b border-[#DDE5FA] bg-white/92 backdrop-blur-md dark:border-[#233159] dark:bg-[#111A33]/92">
       <div className="mx-auto flex min-h-[72px] max-w-[1380px] flex-wrap items-center justify-end gap-2 px-4 py-2 sm:px-8 lg:px-10">
-        <nav aria-label="Account types" className="mr-auto flex items-center rounded-xl border border-[#DCE4FA] bg-[#F1F5FF] dark:border-[#2B3D70] dark:bg-[#1A2547]">
-          {ROLES.map(({ to, label, Icon }, n) => (
-            <Link key={to} to={to} aria-label={t[label]} aria-current={n === 0 ? 'true' : undefined}
-              className={`${button} ${n === 0 ? 'bg-[#2554E8] text-white' : 'text-[#4A5786] hover:text-[#1B2559] dark:text-[#A4B3E0] dark:hover:text-white'}`}>
-              <Icon className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">{t[label]}</span>
-            </Link>
-          ))}
-        </nav>
         <button type="button" onClick={onToggleLang} aria-label="Toggle English and Hindi" className={`${button} border border-[#FCD3C2] bg-[#FFF3ED] text-[#C84316]`}>
           <Globe className="h-4 w-4" aria-hidden="true" />{t.switchLang}
         </button>

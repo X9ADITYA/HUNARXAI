@@ -1,5 +1,8 @@
-import React, { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { firebaseReady } from '../auth/firebase';
+import { detour } from '../auth/gate';
+import { loadSession } from '../auth/session';
 
 const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
@@ -46,6 +49,13 @@ class RouteErrorBoundary extends Component {
 function RouteFrame({ children }) {
   const { pathname } = useLocation();
   return <RouteErrorBoundary key={pathname}>{children}</RouteErrorBoundary>;
+}
+
+/** Login first. Checked when the address changes, never in the middle of a test. */
+function Gate({ children }) {
+  const { pathname, search } = useLocation();
+  const instead = useMemo(() => (firebaseReady ? detour(pathname, search, loadSession()) : null), [pathname]);
+  return instead ? <Navigate to={instead} replace /> : children;
 }
 
 function pageElement(title, ComponentToRender = RoutePlaceholder, props = {}, Frame = RouteFrame) {
@@ -141,11 +151,13 @@ export default function AppRoutes() {
           </button>
         </div>
       )}
+      <Gate>
       <Routes>
         {appRoutes.map(({ path, element }) => (
           <Route key={path} path={path} element={element} />
         ))}
       </Routes>
+      </Gate>
     </>
   );
 }
