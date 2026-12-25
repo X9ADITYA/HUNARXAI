@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { connectAssistant } from './assistant';
+import { connectAssistant, spokenLang } from './assistant';
 import { refusal as REFUSAL } from './checks.json';
 import { MAX_REPEATS, words } from './steps';
 import { ActionDemo, demoFor, StepDots, StepMoment, TimerBall } from './StepVisuals';
@@ -63,6 +63,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const assistant = useRef(null);
   const pausedAt = useRef(0);
   const answering = useRef(false);
+  const studentLang = useRef(lang); // what they spoke last
   const refusing = useRef(false); // the recorded refusal is playing
   const answered = useRef(false); // got an answer since the timer last ran
   const soundSince = useRef(0);
@@ -153,6 +154,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     },
     onHeard: (text) => {
       subtitle('student', text, true);
+      studentLang.current = spokenLang(text);
       soundSince.current = 0;
       if (!answering.current) pause(WAIT_MS);
     },
@@ -179,13 +181,14 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     onBlocked: (text) => {
       log.add('answer_blocked', { step: step.id, text });
       lineDone.current = true;
-      subtitle('assistant', REFUSAL[lang], true);
+      const refusal = REFUSAL[studentLang.current];
+      subtitle('assistant', refusal, true);
       lineDone.current = true;
       // Said aloud in the same voice, with the timer still paused.
       refusing.current = true;
       setTalk('answering');
       pause(ANSWER_MS);
-      speak(REFUSAL[lang], lang).then(() => {
+      speak(refusal, studentLang.current).then(() => {
         refusing.current = false;
         handlers.current.onQuiet();
       });
@@ -213,7 +216,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     const names = ['onSound', 'onHeard', 'onAnswering', 'onQuiet', 'onTranscript', 'onSaying', 'onBlocked', 'context', 'onClosed'];
     const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
     // Each new token is for the next model, in case one is out of free allowance.
-    const connect = () => connectAssistant(stream, lang, api.voiceToken, events);
+    const connect = () => connectAssistant(stream, api.voiceToken, events);
     connect()
       .catch((error) => {
         if (!active) throw error;
