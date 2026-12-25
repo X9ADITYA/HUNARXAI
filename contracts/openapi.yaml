@@ -613,9 +613,54 @@ paths:
                       additionalProperties: true
                   passMark:
                     type: integer
+  /api/hiring/badges:
+    get:
+      summary: Every badge a job can ask for, and where a student stands on each
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - badges
+                properties:
+                  badges:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - kind
+                      - title
+                      - about
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum:
+                          - skill
+                          - count
+                        skill:
+                          type: string
+                        level:
+                          type: integer
+                        count:
+                          type: integer
+                        title:
+                          type: object
+                          additionalProperties: true
+                        about:
+                          type: object
+                          additionalProperties: true
+                  states:
+                    type: object
+                    additionalProperties: true
   /api/hiring/suggest:
     post:
-      summary: Suggest tests for a job (employer)
+      summary: Suggest badges for a job (employer)
       requestBody:
         required: true
         content:
@@ -637,11 +682,11 @@ paths:
               schema:
                 type: object
                 required:
-                - tests
+                - badges
                 - why
                 - source
                 properties:
-                  tests:
+                  badges:
                     type: array
                     items:
                       type: string
@@ -651,7 +696,7 @@ paths:
                     type: string
   /api/hiring/jobs:
     get:
-      summary: Own jobs (employer) or all jobs and my progress (student)
+      summary: Own jobs (employer), or open jobs and my progress (student)
       responses:
         '200':
           description: OK
@@ -666,7 +711,11 @@ paths:
                   - title
                   - company
                   - description
-                  - tests
+                  - badges
+                  - location
+                  - workType
+                  - pay
+                  - open
                   properties:
                     id:
                       type: string
@@ -676,10 +725,23 @@ paths:
                       type: string
                     description:
                       type: string
-                    tests:
+                    badges:
                       type: array
                       items:
                         type: string
+                    location:
+                      type: string
+                    workType:
+                      type: string
+                      enum:
+                      - full_time
+                      - part_time
+                      - internship
+                      - contract
+                    pay:
+                      type: string
+                    open:
+                      type: boolean
                     applicants:
                       type: integer
                     states:
@@ -690,7 +752,7 @@ paths:
                     canApply:
                       type: boolean
     post:
-      summary: Create a job with required tests (employer)
+      summary: Create a job that asks for badges (employer)
       requestBody:
         required: true
         content:
@@ -700,18 +762,29 @@ paths:
               required:
               - title
               - company
-              - tests
+              - badges
               properties:
                 title:
                   type: string
                 company:
                   type: string
-                description:
-                  type: string
-                tests:
+                badges:
                   type: array
                   items:
                     type: string
+                description:
+                  type: string
+                location:
+                  type: string
+                workType:
+                  type: string
+                  enum:
+                  - full_time
+                  - part_time
+                  - internship
+                  - contract
+                pay:
+                  type: string
       responses:
         '200':
           description: OK
@@ -724,7 +797,11 @@ paths:
                 - title
                 - company
                 - description
-                - tests
+                - badges
+                - location
+                - workType
+                - pay
+                - open
                 properties:
                   id:
                     type: string
@@ -734,13 +811,89 @@ paths:
                     type: string
                   description:
                     type: string
-                  tests:
+                  badges:
                     type: array
                     items:
                       type: string
+                  location:
+                    type: string
+                  workType:
+                    type: string
+                    enum:
+                    - full_time
+                    - part_time
+                    - internship
+                    - contract
+                  pay:
+                    type: string
+                  open:
+                    type: boolean
+  /api/hiring/jobs/{id}/status:
+    post:
+      summary: Close or reopen a job (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - open
+              properties:
+                open:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - title
+                - company
+                - description
+                - badges
+                - location
+                - workType
+                - pay
+                - open
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                  company:
+                    type: string
+                  description:
+                    type: string
+                  badges:
+                    type: array
+                    items:
+                      type: string
+                  location:
+                    type: string
+                  workType:
+                    type: string
+                    enum:
+                    - full_time
+                    - part_time
+                    - internship
+                    - contract
+                  pay:
+                    type: string
+                  open:
+                    type: boolean
   /api/hiring/jobs/{id}/apply:
     post:
-      summary: Apply with passed tests (student)
+      summary: Apply with earned badges (student)
       parameters:
       - name: id
         in: path
@@ -779,13 +932,21 @@ paths:
                   type: object
                   required:
                   - candidateCode
+                  - badges
                   - results
                   - integrity
+                  - stage
+                  - note
+                  - hasResume
                   - inviteStatus
                   - inviteId
                   properties:
                     candidateCode:
                       type: string
+                    badges:
+                      type: array
+                      items:
+                        type: string
                     results:
                       type: array
                       items:
@@ -793,12 +954,216 @@ paths:
                         additionalProperties: true
                     integrity:
                       type: string
+                    stage:
+                      type: string
+                      enum:
+                      - new
+                      - shortlisted
+                      - passed_over
+                    note:
+                      type: string
+                    hasResume:
+                      type: boolean
                     inviteStatus:
                       type: string
                       nullable: true
                     inviteId:
                       type: string
                       nullable: true
+  /api/hiring/jobs/{id}/applicants/{candidateCode}:
+    post:
+      summary: Shortlist or pass over a candidate, with a private note (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - stage
+              properties:
+                stage:
+                  type: string
+                  enum:
+                  - new
+                  - shortlisted
+                  - passed_over
+                note:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - candidateCode
+                - stage
+                - note
+                properties:
+                  candidateCode:
+                    type: string
+                  stage:
+                    type: string
+                  note:
+                    type: string
+  /api/hiring/invites/{id}/resume:
+    get:
+      summary: Resume of a candidate who accepted (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /api/hiring/profile:
+    get:
+      summary: My contact details (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+    post:
+      summary: Save my contact details (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: string
+                college:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+  /api/hiring/profile/resume:
+    post:
+      summary: Upload my resume, a PDF of at most 2 MB (student)
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+    delete:
+      summary: Delete my resume (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
   /api/hiring/reviews:
     get:
       summary: Tests waiting for a person (reviewer)

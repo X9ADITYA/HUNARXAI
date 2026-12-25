@@ -1,4 +1,5 @@
 import httpx
+
 import livetest
 import review
 
@@ -46,3 +47,30 @@ def test_sarvam_answers_first_and_gemini_is_the_backup(monkeypatch):
         asked.clear()
         assert review._ask([{"text": "x"}], (review.SARVAM_CHAT, *review.QUICK), 5) == {"from": source}
         assert len(asked) == calls
+
+
+def test_runware_answers_when_gemini_does_not(monkeypatch):
+    sent = {}
+
+    def post(url, **options):
+        sent.update(options["json"], url=url)
+        text = 'Sure:\n```json\n{"tests": ["sql-1", "made-up"], "why": "SQL work."}\n```'
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(review, "_ask", lambda parts, models, timeout: {})
+    monkeypatch.setattr(review.httpx, "post", post)
+    monkeypatch.setenv("RUNWARE_API_KEY", "made-up-key")
+    reply = review.suggest("Junior Data Analyst", "Make sales reports", livetest.catalog())
+    assert reply == {"tests": ["sql-1"], "why": "SQL work.", "source": "ai"}
+    assert sent["url"] == review.RUNWARE_URL and sent["model"] == review.RUNWARE_MODEL
+
+
+def test_a_failing_runware_still_leaves_keywords(monkeypatch):
+    def post(url, **options):
+        return httpx.Response(402, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(review, "_ask", lambda parts, models, timeout: {})
+    monkeypatch.setattr(review.httpx, "post", post)
+    monkeypatch.setenv("RUNWARE_API_KEY", "made-up-key")
+    assert review.suggest("Junior Data Analyst", "Reports", livetest.catalog())["source"] == "keywords"

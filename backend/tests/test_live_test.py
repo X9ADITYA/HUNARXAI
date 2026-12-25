@@ -60,7 +60,11 @@ def test_a_late_answer_does_not_count(setup):
 
 
 def test_a_step_closes_once_a_later_one_has_started(setup):
-    client, _, student, root, _ = setup
+    client, sessions, student, root, _ = setup
+    with sessions() as db:
+        row = db.get(LiveTest, root.rsplit("/", 1)[1])
+        row.public = {**row.public, "steps": [STEP, {**STEP, "id": "point-total"}]}
+        db.commit()
     assert client.post(root + "/steps/point-param/open", headers=student).status_code == 200
     assert client.post(root + "/steps/point-param/open", headers=student).status_code == 200  # heard again
     assert client.post(root + "/steps/point-total/open", headers=student).status_code == 200

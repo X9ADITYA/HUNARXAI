@@ -20,7 +20,8 @@ from app.auth import get_current_user
 from app.clock import utc_now
 from app.db import SessionLocal, get_db
 from app.errors import api_error
-from app.hiring import LiveTestId, _actions_done, test_state
+from app.badges import actions_done, test_state
+from app.hiring import LiveTestId
 from app.live_test import recording_path, review_recording_and_log
 from app.models import Answer, Attempt, LiveTest, PeerGroup, PeerMember, PeerSession, Score, User
 from app.permissions import require_type
@@ -124,7 +125,7 @@ def _live_test_reply(test: LiveTest) -> dict[str, Any]:
                         "seconds": state.get("seconds"), "repeats": max(state.get("opens", 1) - 1, 0)})
     return {
         "id": test.id, "testId": test.test_id, "createdAt": _iso(test.created_at), "finishedAt": _iso(test.finished_at),
-        "done": _actions_done(test), "of": len(results), "passed": _passed(test),
+        "done": actions_done(test), "of": len(results), "passed": _passed(test),
         "reviewStatus": test.review_status, "aiReviewed": bool(test.ai_reviewed),
         "flags": test.flags or [], "reviewNote": test.review_note,
         "results": results, "hasRecording": recording_path(test.id).exists(),
