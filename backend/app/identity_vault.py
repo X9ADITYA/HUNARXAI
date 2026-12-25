@@ -74,3 +74,14 @@ def seed_people(db: Session, people: list[tuple]) -> None:
                     resume_keywords=keywords,
                 )
             )
+
+
+def register_person(db: Session, user_id: str, candidate_code: str, name: str, email: str) -> None:
+    """A new student who signed up. College details are unknown until they add them."""
+    db.add(
+        Person(
+            id=user_id, candidate_code=candidate_code, email=email[:200],
+            name=(name or email.split("@")[0])[:200],
+            phone="", college="", college_tier=3, marks=0, resume_keywords="",
+        )
+    )

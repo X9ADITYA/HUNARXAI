@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
+const LoginPage = lazy(() => import('../auth/LoginPage.jsx'));
 const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
 
 class RouteErrorBoundary extends Component {
@@ -76,9 +77,10 @@ export const appRoutes = [
     path: '/student',
     element: pageElement('Student home', ExistingStudentApp),
   },
+  { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
   ...pathTitles
-    .filter(([path]) => path !== '/student')
+    .filter(([path]) => path !== '/student' && path !== '/login')
     .map(([path, title]) => ({ path, element: pageElement(title) })),
   { path: '*', element: pageElement('Page not found', RoutePlaceholder, { notFound: true }) },
 ];

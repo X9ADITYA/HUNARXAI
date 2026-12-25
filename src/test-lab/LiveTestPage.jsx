@@ -38,7 +38,7 @@ export default function LiveTestPage() {
       setApi(started);
       return started;
     } catch (problem) {
-      setError(`The test server cannot be reached: ${problem.message}`);
+      setError(`The test cannot start: ${problem.message}`);
       return null;
     }
   };

@@ -186,6 +186,14 @@ export function Sidebar({
               <Video className="h-4 w-4" aria-hidden="true" />
               <span className="hidden md:inline">Live code test</span>
             </Link>
+            <Link
+              to="/login"
+              title="Sign in or out"
+              className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#2554E8] dark:text-[#89AEFF] whitespace-nowrap"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Sign in / out</span>
+            </Link>
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
               {renderGroup('My Blind ID · C-104', studentAccount)}
             </div>
