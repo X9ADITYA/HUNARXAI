@@ -24,9 +24,9 @@ MVP role: **Data Analyst** (SQL and Python). Web Developer and Teacher appear as
 | Part | Technology | Hosting |
 |---|---|---|
 | Frontend | React + Vite PWA, TypeScript, React Router | Firebase Hosting (static build), changed from Vercel on 25 Dec 2026 |
-| Backend | FastAPI, Python | Railway |
-| Integrity service | FastAPI, Python, separate app | Railway |
-| Database | PostgreSQL | Railway |
+| Backend | FastAPI, Python | Azure VM, changed from Railway on 25 Dec 2026 |
+| Integrity service | FastAPI, Python, separate app | Azure VM, changed from Railway on 25 Dec 2026 |
+| Database | PostgreSQL | Azure VM, changed from Railway on 25 Dec 2026 |
 | Code running | Judge0, self-hosted | Own VPS |
 | Viva | Realtime AI API, voice or text | Hosted API |
 | Feedback and rubric | LLM API | Hosted API |
@@ -451,4 +451,5 @@ Not done: editing a job after posting, email or SMS notices, and messages inside
 - Website: https://hunarx-96baa.web.app, Firebase project `hunarx-96baa` (the same one as the login). Build with `VITE_API_URL` set to the public backend address, then `firebase deploy --only hosting`.
 - Servers: `deploy/backend.Dockerfile` and `deploy/integrity.Dockerfile`, built from the repository root. The backend needs a permanent disk at `/data` for recordings. CI builds and starts both.
 - Never set `LOCAL_RUNNER=true` online. `DEMO_LOGIN` decides who may use the demo login; never include `reviewer`, who can watch recordings.
+- Azure: `deploy/azure/README.md` has the steps (one VM with Docker Compose and Caddy). Not yet run on Azure.
 - Status on 25 Dec 2026: only the website is online. Login and tests there need the servers.

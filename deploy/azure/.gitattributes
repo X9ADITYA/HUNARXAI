@@ -1,0 +1,4 @@
+# These run on the Linux VM, so keep Unix line endings.
+*.sh text eol=lf
+Caddyfile text eol=lf
+*.yml text eol=lf
