@@ -18,20 +18,21 @@ SYSTEM = (
 
 
 def configured() -> bool:
-    return all(config.env(name) for name in ("AI_API_KEY", "AI_MODEL", "AI_BASE_URL"))
+    return all(config.ai_settings())
 
 
 def rate(items: list, timeout: float) -> dict:
     """items: [{id, question, expected, answer}]. Returns {} if the AI cannot be used."""
     if not items or not configured() or timeout < 1:
         return {}
+    key, model, base_url = config.ai_settings()
     marker = "DATA-" + secrets.token_hex(8)
     try:
         response = httpx.post(
-            config.env("AI_BASE_URL").rstrip("/") + "/chat/completions",
-            headers={"Authorization": "Bearer " + config.env("AI_API_KEY")},
+            base_url.rstrip("/") + "/chat/completions",
+            headers={"Authorization": "Bearer " + key},
             json={
-                "model": config.env("AI_MODEL"),
+                "model": model,
                 "messages": [
                     {"role": "system", "content": SYSTEM.format(marker=marker)},
                     {"role": "user", "content": "%s\n%s\n%s" % (marker, json.dumps(items, ensure_ascii=False), marker)},

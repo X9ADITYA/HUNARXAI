@@ -16,7 +16,7 @@ python scripts/seed_demo.py
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Set `DATABASE_URL` and `TEST_DATABASE_URL` only in the environment or `.env`.
+Set `DATABASE_URL` and `TEST_DATABASE_URL` only in the environment or the `.env` file at the repository root.
 
 ## Demo reset
 
