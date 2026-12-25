@@ -10,12 +10,12 @@ const MAX_QUESTIONS = 3;
 const WAIT_MS = 8000;
 const ANSWER_MS = 30000;
 
-/** Every word can be pointed at; only the server knows which one counts. */
-function CodeView({ code, hover }) {
+/** Every word and line can be pointed at; only the server knows which one counts. */
+function CodeView({ code }) {
   return code.trimEnd().split('\n').map((line, i) => (
-    <div key={i} className="leading-9">
+    <div key={i} data-pos={String(i + 1)} className="leading-9">
       {words(line, i + 1).map((word) => (word.pos ? (
-        <span key={word.pos} data-pos={word.pos} {...hover(word.pos)} className="rounded hover:bg-[#2554E8]">{word.text}</span>
+        <span key={word.pos} data-pos={word.pos} className="rounded hover:bg-[#2554E8]">{word.text}</span>
       ) : word.text))}
     </div>
   ));
@@ -30,6 +30,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const [code, setCode] = useState(api.code);
   const [problem, setProblem] = useState('');
   const codeRef = useRef(api.code);
+  const goodCode = useRef(api.code); // the last code the server accepted
   const pausedTotal = useRef(0);
   const pending = useRef(null); // the answer being checked
   const openedAt = useRef(0);
@@ -87,7 +88,9 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     pending.current = api.answer(step.id, { ...answer, pausedSeconds: Math.round(paused / 100) / 10 })
       .then((passed) => {
         setProblem('');
-        if (passed) finish(true);
+        if (!passed) return;
+        if (answer.code !== undefined) goodCode.current = answer.code;
+        finish(true);
       })
       .catch((error) => setProblem(`Could not reach the server: ${error.message}`));
     return pending.current;
@@ -235,6 +238,9 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     clearTimeout(hold.current);
     const timer = setTimeout(() => {
       if (index + 1 === steps.length) return onDone();
+      // A missed or half-typed edit must not spoil the next step.
+      codeRef.current = goodCode.current;
+      setCode(goodCode.current);
       setIndex(index + 1);
       setAsked(0);
       setPhase('speaking');
@@ -242,18 +248,13 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const hover = (pos) => ({
-    onPointerEnter: () => {
-      hovered.current = pos;
-      clearTimeout(hold.current);
-      if (phase !== 'open' || step.kind !== 'point') return;
-      hold.current = setTimeout(() => submit({ target: pos }), HOLD_MS);
-    },
-    onPointerLeave: () => {
-      hovered.current = null;
-      clearTimeout(hold.current);
-    },
-  });
+  const pointAt = (pos) => {
+    if (pos === hovered.current) return;
+    hovered.current = pos;
+    clearTimeout(hold.current);
+    if (!pos || phase !== 'open' || step.kind !== 'point') return;
+    hold.current = setTimeout(() => submit({ target: pos }), HOLD_MS);
+  };
 
   const track = (event) => {
     if (performance.now() - lastMove.current < 200) return;
@@ -280,7 +281,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
           spellCheck={false}
           autoFocus
           aria-label="Code editor"
-          disabled={phase === 'done' || phase === 'missed'}
+          readOnly={phase === 'done' || phase === 'missed'}
           onChange={(e) => {
             codeRef.current = e.target.value;
             setCode(e.target.value);
@@ -292,8 +293,11 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
           className="h-64 w-full rounded-2xl bg-[#0D1429] p-4 font-mono text-base leading-8 text-[#E8EDFF]"
         />
       ) : (
-        <pre className="overflow-x-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
-          <CodeView code={api.code} hover={hover} />
+        <pre
+          onPointerOver={(e) => pointAt(e.target.closest('[data-pos]')?.dataset.pos ?? null)}
+          onPointerLeave={() => pointAt(null)}
+          className="overflow-x-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
+          <CodeView code={api.code} />
         </pre>
       )}
       {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}

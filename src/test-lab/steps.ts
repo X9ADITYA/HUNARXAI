@@ -24,7 +24,7 @@ export function asksToRepeat(transcript: string): boolean {
 
 /** True when at least half of the phrase's words were heard. */
 export function heardPhrase(transcript: string, phrase: string): boolean {
-  const words = (s: string) => s.toLowerCase().replace(/[.,!?।]/g, ' ').split(/\s+/).filter(Boolean);
+  const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u093c\u0901\u0902]/g, '').replace(/[.,!?।]/g, ' ').split(/\s+/).filter(Boolean);
   const heard = new Set(words(transcript));
   const wanted = words(phrase);
   return wanted.filter((w) => heard.has(w)).length * 2 >= wanted.length;

@@ -26,10 +26,15 @@ const Recognition = () => (window as any).SpeechRecognition ?? (window as any).w
 
 export const canListen = () => Boolean(Recognition());
 
-/** Listens until the returned function is called. */
-export function listen(lang: Lang, onText: (text: string) => void): () => void {
+const FATAL = ['not-allowed', 'service-not-allowed', 'network', 'audio-capture', 'language-not-supported'];
+
+/** Listens until the returned function is called. `onFail` runs if speech cannot be recognised here. */
+export function listen(lang: Lang, onText: (text: string) => void, onFail: () => void = () => {}): () => void {
   const Engine = Recognition();
-  if (!Engine) return () => {};
+  if (!Engine) {
+    onFail();
+    return () => {};
+  }
   let stopped = false;
   const rec = new Engine();
   rec.lang = locale(lang);
@@ -41,14 +46,21 @@ export function listen(lang: Lang, onText: (text: string) => void): () => void {
     if (!stopped) onText(text.trim());
   };
   rec.onerror = (event: any) => {
-    if (event.error === 'not-allowed' || event.error === 'network') stopped = true;
+    if (stopped || !FATAL.includes(event.error)) return;
+    stopped = true;
+    onFail();
   };
   rec.onend = () => {
     if (!stopped) {
       try { rec.start(); } catch { /* already restarting */ }
     }
   };
-  try { rec.start(); } catch { return () => {}; }
+  try {
+    rec.start();
+  } catch {
+    onFail();
+    return () => {};
+  }
   return () => {
     stopped = true;
     rec.abort();

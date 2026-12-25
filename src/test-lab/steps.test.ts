@@ -16,5 +16,7 @@ describe('speech', () => {
   it('matches a spoken phrase loosely', () => {
     expect(heardPhrase('my voice clear', 'My voice is clear.')).toBe(true);
     expect(heardPhrase('hello', 'My voice is clear.')).toBe(false);
+    // Recognisers often leave out the Hindi dots.
+    expect(heardPhrase('मेरी आवाज साफ हैं और में तैयार हूं', 'मेरी आवाज़ साफ़ है और मैं तैयार हूँ')).toBe(true);
   });
 });

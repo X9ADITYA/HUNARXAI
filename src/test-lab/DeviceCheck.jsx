@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
-import { loadFaceReader } from './face';
+import { createTurnCheck, loadFaceReader } from './face';
 import { canListen, listen, speak, stopSpeaking } from './voice';
 import { heardPhrase } from './steps';
 
@@ -16,10 +16,15 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
   const video = useRef(null);
   const [passed, setPassed] = useState({ face: false, left: false, right: false, voice: false });
   const [level, setLevel] = useState(0);
+  const turnCheck = useRef(null);
+  const [seen, setSeen] = useState({ faces: 1, turned: 0 });
+  const useLoudness = useRef(!canListen()); // when speech cannot be recognised here
+  const step = useRef(null);
   const [heard, setHeard] = useState('');
   const [faceState, setFaceState] = useState('loading'); // loading | ready | failed
 
   const current = ['face', 'left', 'right', 'voice'].find((key) => !passed[key]);
+  step.current = current;
   const pass = (key) => setPassed((old) => (old[key] ? old : { ...old, [key]: true }));
 
   useEffect(() => {
@@ -46,17 +51,19 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
     return stopSpeaking;
   }, [current, lang]);
 
+  const watching = ['face', 'left', 'right'].includes(current);
   useEffect(() => {
-    if (!faceReader || !['face', 'left', 'right'].includes(current)) return undefined;
+    if (!faceReader || !watching) return undefined;
+    turnCheck.current ??= createTurnCheck();
     const timer = setInterval(() => {
       if (!video.current?.videoWidth) return;
       const look = faceReader(video.current);
-      if (look.faces !== 1) return;
-      if (current === 'face' && look.turn === 'centre') pass('face');
-      else if (look.turn === current) pass(current);
-    }, 300);
+      const { passed: done, turned } = turnCheck.current(look.turn);
+      setSeen({ faces: look.faces, turned });
+      if (done) pass(done);
+    }, 100);
     return () => clearInterval(timer);
-  }, [faceReader, current]);
+  }, [faceReader, watching]);
 
   useEffect(() => {
     if (!stream.getAudioTracks().length) return undefined;
@@ -70,7 +77,7 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
       const peak = samples.reduce((max, v) => Math.max(max, Math.abs(v - 128)), 0) / 128;
       setLevel(peak);
       // Without speech recognition, a second of clear sound is the microphone check.
-      if (!canListen() && peak > 0.1 && ++loud >= 6) pass('voice');
+      if (step.current === 'voice' && useLoudness.current && !window.speechSynthesis?.speaking && peak > 0.1 && ++loud >= 6) pass('voice');
     }, 150);
     return () => {
       clearInterval(timer);
@@ -80,10 +87,15 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
 
   useEffect(() => {
     if (current !== 'voice') return undefined;
-    return listen(lang, (text) => {
+    const loudnessWillDo = () => { useLoudness.current = true; };
+    let all = ''; // a pause must not lose the words already heard
+    const stop = listen(lang, (text) => {
       setHeard(text);
-      if (heardPhrase(text, PHRASE[lang])) pass('voice');
-    });
+      all = `${all} ${text}`.slice(-600);
+      if (heardPhrase(all, PHRASE[lang])) pass('voice');
+    }, loudnessWillDo);
+    const timer = setTimeout(loudnessWillDo, 12_000);
+    return () => { clearTimeout(timer); stop(); };
   }, [current, lang]);
 
   const items = [
@@ -97,7 +109,22 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div>
-        <video ref={video} autoPlay muted playsInline className="w-full -scale-x-100 rounded-2xl bg-black" />
+        <video ref={video} autoPlay muted playsInline className="max-h-64 w-full -scale-x-100 rounded-2xl bg-black md:max-h-none" />
+        {watching && faceState === 'ready' && (
+          <div className="mt-3 space-y-1">
+            <div className="relative h-3 rounded-full bg-[#DDE5FA]" aria-hidden="true">
+              <div
+                className="absolute top-0 h-3 w-6 -translate-x-1/2 rounded-full bg-[#2554E8] transition-[left] duration-100"
+                style={{ left: `${Math.min(95, Math.max(5, 50 - seen.turned * 2.2))}%` }}
+              />
+            </div>
+            {seen.faces === 0 && (
+              <p role="status" className="text-sm font-bold text-[#D94618]">
+                {lang === 'hi' ? 'चेहरा नहीं दिख रहा। रोशनी की ओर मुड़िए और कैमरे के पास आइए।' : 'I cannot see your face. Face the light and come closer.'}
+              </p>
+            )}
+          </div>
+        )}
         <div className="mt-3 h-2 overflow-hidden rounded bg-[#DDE5FA]" aria-label="Microphone level">
           <div className="h-full bg-[#0EA874]" style={{ width: `${Math.min(100, level * 250)}%` }} />
         </div>

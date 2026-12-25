@@ -145,8 +145,8 @@ def _sql_2(rng):
     private = {
         "point-sum": {"targets": [_position(SQL_2, 1, "SUM")]},
         "point-group": {"targets": ["3"]},
-        "count": {"check": "sql", "ordered": False, "queries": ["SELECT city, COUNT(*) FROM sales GROUP BY city"]},
-        "having": {"check": "sql", "ordered": False, "firstColumn": True,
+        "count": {"check": "sql", "ordered": False, "queries": ["SELECT city, COUNT(*) FROM sales GROUP BY city", "SELECT COUNT(*), city FROM sales GROUP BY city"]},
+        "having": {"check": "sql", "ordered": False, "anyColumn": True,
                    "queries": ["SELECT city FROM sales GROUP BY city HAVING COUNT(*) > 1"]},
     }
     return SQL_2, steps, private
@@ -182,6 +182,27 @@ def _arguments(function) -> list:
     return [item.arg for item in every if item]
 
 
+def _is_count(value, function) -> bool:
+    """len() of the passed list, sum() over a filter, or a variable that holds one or counts up in an if."""
+    if isinstance(value, ast.Name):
+        nodes = list(ast.walk(function))
+        assigned = [n.value for n in nodes if isinstance(n, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == value.id for t in n.targets)]
+        counts_up = any(
+            isinstance(n, ast.AugAssign) and isinstance(n.op, ast.Add) and getattr(n.target, "id", "") == value.id
+            and isinstance(n.value, ast.Constant) and n.value.value == 1
+            for branch in nodes if isinstance(branch, ast.If) for n in ast.walk(branch)
+        )
+        if counts_up:
+            return bool(assigned) and all(isinstance(a, ast.Constant) and a.value == 0 for a in assigned)
+        return bool(assigned) and all(isinstance(a, ast.Call) and _is_count(a, function) for a in assigned)
+    if not isinstance(value, ast.Call) or len(value.args) != 1:
+        return False
+    name, inside = getattr(value.func, "id", ""), value.args[0]
+    filtered = any(isinstance(n, ast.comprehension) and n.ifs for n in ast.walk(inside))
+    return (name == "len" and (filtered or "passed" in ast.dump(inside))) or (name == "sum" and filtered)
+
+
 def _check_python(expected: dict, code: str) -> bool:
     kind = expected["check"]
     if kind == "no-args":
@@ -203,9 +224,7 @@ def _check_python(expected: dict, code: str) -> bool:
         return isinstance(value, ast.Constant) and value.value == expected["value"]
     if kind == "count":
         returns = [n.value for n in ast.walk(function) if isinstance(n, ast.Return) and n.value is not None]
-        return bool(returns) and all(
-            isinstance(r, ast.Call) and getattr(r.func, "id", "") == "len" and "passed" in ast.dump(r) for r in returns
-        )
+        return bool(returns) and all(_is_count(r, function) for r in returns)
     return False
 
 
@@ -227,9 +246,10 @@ def _check_sql(expected: dict, code: str) -> bool:
     got = _rows(code)
     for query in expected["queries"]:
         want = _rows(query)
-        mine = [row[:1] for row in got] if expected.get("firstColumn") else got
-        if (mine == want) if expected["ordered"] else (sorted(mine, key=repr) == sorted(want, key=repr)):
-            return True
+        columns = range(len(got[0])) if got and expected.get("anyColumn") else []
+        for mine in [got] + [[(row[c],) for row in got] for c in columns]:
+            if (mine == want) if expected["ordered"] else (sorted(mine, key=repr) == sorted(want, key=repr)):
+                return True
     return False
 
 
