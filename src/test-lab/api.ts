@@ -1,7 +1,9 @@
-// Talks to the backend for the live code test. Signs in as the demo student until
-// Firebase login replaces it.
+// Talks to the backend for the live code test. Without Firebase settings it signs in
+// as the demo student, so the test can be tried locally.
 import type { Lang, Step } from './steps';
 import type { LogEntry } from './recorder';
+import { firebaseReady } from '../auth/firebase';
+import { loadSession } from '../auth/session';
 
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -32,9 +34,12 @@ export async function retry<T>(work: () => Promise<T>, tries = 3, waitMs = 1000)
 
 export async function startLiveTest(lang: Lang) {
   const json = { 'Content-Type': 'application/json' };
-  const { token } = await send('/api/auth/demo-login', {
+  const session = loadSession();
+  if (session && session.user.type !== 'student') throw new Error('Sign in with a student account to take the test.');
+  if (!session && firebaseReady) throw new Error('Sign in first, from “Sign in / out” on the student page.');
+  const token = session?.token ?? (await send('/api/auth/demo-login', {
     method: 'POST', headers: json, body: JSON.stringify({ userId: 'student-a' }),
-  });
+  })).token;
   const auth = { Authorization: `Bearer ${token}` };
   const post = (path: string, body?: unknown) =>
     send(path, { method: 'POST', headers: { ...auth, ...json }, body: body === undefined ? undefined : JSON.stringify(body) });

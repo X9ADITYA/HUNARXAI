@@ -352,6 +352,8 @@ A camera and microphone check, then spoken micro-actions on a shown piece of cod
 
 Current state: the server issues the test, checks each action and stores the log and recording (`/api/live-tests`, tables `app.live_tests`, files in `UPLOAD_DIR`). Actions are not scored, and reviewers cannot see them yet. Where this conflicts with sections 1 to 10, ask Abhishek.
 
+Login: Firebase (Google or email) at `/login`; the backend checks the Firebase token and issues its own (`POST /api/auth/firebase`). Demo login still works for seeded users. Without the `VITE_FIREBASE_*` settings the test signs in as `student-a`.
+
 Voice help uses Gemini Live. The browser gets a one-use token from the backend, which asks integrity for it.
 
 Note: the frontend is at the repository root, not in `/frontend`.

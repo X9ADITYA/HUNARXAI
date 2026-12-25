@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 import uuid
 
 import httpx
+import jwt
 import yaml
 from fastapi import (
     Depends,
@@ -38,7 +39,7 @@ from app.auth import create_token, get_current_user
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error, validation_handler
-from app import live_test
+from app import firebase, live_test
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
@@ -70,6 +71,7 @@ from app.request_limits import RequestBodyLimitMiddleware
 from app.schemas import (
     AttemptCreateRequest,
     DemoLoginRequest,
+    FirebaseLoginRequest,
     DraftRequest,
     EventBatchRequest,
     LevelSubmitRequest,
@@ -87,7 +89,7 @@ from app.schemas import (
 from app.clock import utc_now
 from app.status import set_attempt_status, set_review_decision_status
 from app.task_queue import enqueue_task, process_one_task
-from app.identity_vault import hide_identity_for_candidate, resume_ranks, revealed_identity
+from app.identity_vault import register_person, hide_identity_for_candidate, resume_ranks, revealed_identity
 
 def expired_level_sweep() -> None:
     db = SessionLocal()
@@ -363,6 +365,46 @@ def demo_login(
     user = db.get(User, payload.userId)
     if user is None:
         return api_error("UNAUTHENTICATED", "This user is not a seeded demo user.")
+    return {
+        "token": create_token(user),
+        "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
+    }
+
+
+def _new_candidate_code(db: Session) -> str:
+    letters = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # nothing that reads as another
+    while True:
+        value = "C-" + "".join(secrets.choice(letters) for _ in range(4))
+        if db.scalar(select(User.id).where(User.candidate_code == value)) is None:
+            return value
+
+
+@app.post("/api/auth/firebase")
+def firebase_login(payload: FirebaseLoginRequest, request: Request, db: Session = Depends(get_db)):
+    project_id = get_settings().firebase_project_id
+    if not project_id:
+        return api_error("WRONG_STATE", "Firebase login is not set up on the server.")
+    client_address = request.client.host if request.client is not None else "unknown"
+    client_key = hashlib.sha256(client_address.encode("utf-8")).hexdigest()
+    if _login_attempt_count(db, client_key, utc_now()) > 60:
+        return api_error("WRONG_STATE", "Too many login attempts. Try again later.")
+    try:
+        claims = firebase.verify(payload.idToken, project_id)
+    except firebase.KeysUnavailable:
+        return api_error("RUNNER_BUSY", "Could not reach Google to check the sign-in. Try again.")
+    except jwt.PyJWTError:
+        return api_error("UNAUTHENTICATED", "This sign-in could not be verified.")
+
+    user_id = "fb_" + claims["sub"]
+    user = db.get(User, user_id)
+    if user is None:
+        # The account type is chosen once. Reviewers are never self-registered.
+        candidate = _new_candidate_code(db) if payload.accountType == "student" else None
+        user = User(id=user_id, type=payload.accountType, candidate_code=candidate)
+        db.add(user)
+        if candidate:
+            register_person(db, user_id, candidate, str(claims.get("name") or ""), str(claims.get("email") or ""))
+        db.commit()
     return {
         "token": create_token(user),
         "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
@@ -938,7 +980,10 @@ def employer_comparison(
     job = _owned_employer_job(db, job_id, user)
     candidate_codes = [
         code
-        for code in db.scalars(select(User.candidate_code).where(User.candidate_code.is_not(None))).all()
+        # The simulated comparison covers the made-up demo candidates only.
+        for code in db.scalars(
+            select(User.candidate_code).where(User.candidate_code.is_not(None), ~User.id.startswith("fb_", autoescape=True))
+        ).all()
         if code
     ]
     resume = resume_ranks(db, candidate_codes, job.keywords or [])
