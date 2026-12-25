@@ -53,7 +53,8 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
       {view.micLost && <p role="alert" className={warning}>{t.micLost}</p>}
       {muted && !view.micLost && <p role="alert" className={warning}>{t.mutedNote}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+        <div className="min-w-0 space-y-4">
         {challenge && (
           <section aria-label={shared ? t.board : undefined} className={`${card} min-w-0 space-y-3 self-start`}>
             <Board card={challenge} lang={lang} marks={marks}
@@ -67,13 +68,7 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
             )}
           </section>
         )}
-        <section className="space-y-2">
-          <Moderator phase={phase} question={question} lang={lang} left={left} quietMs={view.quietMs} now={now}>
-            {roomCode && mayGoOn(phase) && (phase.ready.includes(me.slot)
-              ? <p role="status" className="text-sm font-bold">{t.goOnAsked}</p>
-              : <button type="button" onClick={() => goOn(false)} className={`${secondary} bg-white`}>{t.goOn}</button>)}
-            {roomCode && phase.ready.includes(partner?.slot) && !phase.ready.includes(me.slot) && <p role="status" className="text-sm font-bold">{t.partnerReady}</p>}
-          </Moderator>
+        <section className="grid gap-3 sm:grid-cols-[minmax(0,20rem)_1fr]">
           <div className="relative overflow-hidden rounded-2xl bg-[#0D1429] text-white">
             <video ref={remote} autoPlay playsInline muted={silent || noSound} aria-label={t.partner} className={`aspect-video w-full object-contain ${call?.partner.camera ? '' : 'opacity-0'}`} />
             {!note && !call?.partner.camera && <p className="absolute inset-0 grid place-items-center p-4 text-center">{t.partnerCameraOff}</p>}
@@ -83,6 +78,7 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
             </p>
             {view.camera && <video ref={own} autoPlay muted playsInline aria-label={t.you} className="absolute bottom-2 right-2 w-1/4 max-w-40 -scale-x-100 rounded-lg border border-white/60 bg-black" />}
           </div>
+          <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" aria-pressed={muted} onClick={() => control.setMuted(!muted)} className={`${secondary} inline-flex items-center gap-2 ${muted ? 'bg-[#FFE9E2]' : 'bg-white'}`}>
               {muted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}{muted ? t.unmute : t.mute}
@@ -90,7 +86,7 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
             <button type="button" onClick={() => control.setCamera(!view.camera)} className={`${secondary} inline-flex items-center gap-2 bg-white`}>
               {view.camera ? <Video className="h-4 w-4" aria-hidden="true" /> : <VideoOff className="h-4 w-4" aria-hidden="true" />}{view.camera ? t.cameraOff : t.cameraOn}
             </button>
-            <span className="ml-auto flex gap-4">
+            <span className="flex gap-4">
               {roomCode && <button type="button" onClick={end} className="min-h-11 text-sm underline">{t.endAll}</button>}
               <button type="button" onClick={leave} className="min-h-11 text-sm underline">{t.leaveTest}</button>
             </span>
@@ -99,7 +95,15 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
           {recording && (
             <p className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#D94618]" />{t.recording[recording]}</p>
           )}
+          </div>
         </section>
+        </div>
+          <Moderator phase={phase} question={question} lang={lang} left={left} quietMs={view.quietMs} now={now}>
+            {roomCode && mayGoOn(phase) && (phase.ready.includes(me.slot)
+              ? <p role="status" className="text-sm font-bold">{t.goOnAsked}</p>
+              : <button type="button" onClick={() => goOn(false)} className={`${secondary} bg-white`}>{t.goOn}</button>)}
+            {roomCode && phase.ready.includes(partner?.slot) && !phase.ready.includes(me.slot) && <p role="status" className="text-sm font-bold">{t.partnerReady}</p>}
+          </Moderator>
       </div>
       {view.uploads.lost > 0 && <p role="alert" className={warning}>{t.lost(view.uploads.lost)}</p>}
     </div>
