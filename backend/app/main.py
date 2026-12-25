@@ -24,15 +24,18 @@ from app.errors import api_error, validation_handler
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
+    Application,
     Attempt,
     AttemptLevel,
     Event,
     Flag,
+    IdentityView,
     Job,
     LateAnswer,
     LevelSubmission,
     Lesson,
     Review,
+    ReviewDecision,
     Role,
     RunThrottle,
     Score,
@@ -40,6 +43,7 @@ from app.models import (
     User,
     Viva,
     VivaAnswer,
+    Invite,
 )
 from app.permissions import require_type
 from app.schemas import (
@@ -53,10 +57,15 @@ from app.schemas import (
     VivaAnswerRequest,
     VivaChangeRequest,
     VivaRunRequest,
+    ApplyRequest,
+    InviteRequest,
+    InviteRespondRequest,
+    OutcomeRequest,
 )
 from app.clock import utc_now
 from app.status import set_attempt_status
 from app.task_queue import enqueue_task, process_one_task
+from app.identity_vault import hide_identity_for_candidate, resume_ranks, revealed_identity
 
 def expired_level_sweep() -> None:
     db = SessionLocal()
@@ -179,10 +188,583 @@ async def practice_run(practice_id: str, payload: PracticeRunRequest, user: User
 @app.get("/api/jobs")
 def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     rows = db.scalars(select(Job).order_by(Job.id)).all()
-    return [
-        {"id": row.id, "title": row.title, "company": row.company, "roleId": row.role_id, "canApply": False, "applied": False}
-        for row in rows
+    reply = []
+    for row in rows:
+        can_apply = False
+        applied = False
+        if user.type == "student":
+            application = db.scalar(
+                select(Application).where(
+                    Application.student_id == user.id,
+                    Application.job_id == row.id,
+                )
+            )
+            applied = application is not None
+            if not applied:
+                attempt = db.scalar(
+                    select(Attempt).where(
+                        Attempt.user_id == user.id,
+                        Attempt.role_id == row.role_id,
+                        Attempt.status == "passed",
+                    ).order_by(Attempt.number.desc())
+                )
+                can_apply = attempt is not None
+        reply.append(
+            {
+                "id": row.id,
+                "title": row.title,
+                "company": row.company,
+                "roleId": row.role_id,
+                "canApply": can_apply,
+                "applied": applied,
+            }
+        )
+    return reply
+
+
+@app.post("/api/jobs/{job_id}/apply")
+def apply_for_job(
+    job_id: str,
+    payload: ApplyRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"student"})
+    job = db.scalar(select(Job).where(Job.id == job_id))
+    if job is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+    existing = db.scalar(
+        select(Application).where(
+            Application.student_id == user.id,
+            Application.job_id == job_id,
+        )
+    )
+    if existing is not None:
+        return {"applicationId": existing.id}
+
+    attempt = db.scalar(select(Attempt).where(Attempt.id == payload.attemptId))
+    if (
+        attempt is None
+        or attempt.user_id != user.id
+        or attempt.role_id != job.role_id
+        or attempt.status != "passed"
+    ):
+        return api_error("NOT_PASSED", "The attempt has not passed.")
+
+    application = Application(
+        id=f"app_{uuid.uuid4().hex}",
+        student_id=user.id,
+        job_id=job_id,
+        attempt_id=attempt.id,
+    )
+    db.add(application)
+    db.commit()
+    return {"applicationId": application.id}
+
+
+def _owned_employer_job(db: Session, job_id: str, user: User) -> Job:
+    require_type(user, {"employer"})
+    job = db.scalar(select(Job).where(Job.id == job_id))
+    if job is None or job.employer_id != user.id:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return job
+
+
+def _passed_application_attempt(db: Session, application: Application) -> Attempt | None:
+    attempt = db.get(Attempt, application.attempt_id)
+    if attempt is not None and attempt.status == "passed":
+        return attempt
+    return None
+
+
+def _human_cleared(db: Session, attempt_id: str) -> bool:
+    decision = db.scalar(
+        select(ReviewDecision)
+        .where(
+            ReviewDecision.review_id.in_(select(Review.id).where(Review.attempt_id == attempt_id)),
+            ReviewDecision.decision == "clear",
+        )
+        .limit(1)
+    )
+    if decision is not None:
+        return True
+    review = db.scalar(select(Review).where(Review.attempt_id == attempt_id))
+    return review is not None and review.status.lower() in {"clear", "cleared"}
+
+
+@app.get("/api/invites")
+def student_invites(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, {"student"})
+    if user.candidate_code is None:
+        return []
+    now = utc_now()
+    rows = db.scalars(
+        select(Invite)
+        .where(Invite.candidate_code == user.candidate_code)
+        .order_by(Invite.sent_at.desc(), Invite.id)
+    ).all()
+    reply = []
+    for invite in rows:
+        if invite.status == "pending" and now >= invite.expires_at:
+            invite.status = "expired"
+    db.commit()
+    for invite in rows:
+        job = db.get(Job, invite.job_id)
+        reply.append(
+            {
+                "id": invite.id,
+                "jobTitle": job.title if job else "",
+                "company": job.company if job else "",
+                "status": invite.status,
+                "sentAt": invite.sent_at.isoformat().replace("+00:00", "Z"),
+                "expiresAt": invite.expires_at.isoformat().replace("+00:00", "Z"),
+            }
+        )
+    return reply
+
+
+@app.post("/api/invites/{invite_id}/respond")
+def respond_to_invite(
+    invite_id: str,
+    payload: InviteRespondRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"student"})
+    invite = db.scalar(select(Invite).where(Invite.id == invite_id).with_for_update())
+    if (
+        invite is None
+        or user.candidate_code is None
+        or invite.candidate_code != user.candidate_code
+    ):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+    now = utc_now()
+    if invite.status == "pending" and now >= invite.expires_at:
+        invite.status = "expired"
+        db.commit()
+    if invite.status != "pending":
+        if invite.status == "expired" or now >= invite.expires_at:
+            return api_error("INVITE_EXPIRED", "The invite has expired.")
+        return api_error("WRONG_STATE", "The invite has already been answered.")
+
+    invite.status = "accepted" if payload.decision == "accept" else "declined"
+    db.commit()
+    job = db.get(Job, invite.job_id)
+    return {
+        "id": invite.id,
+        "jobTitle": job.title if job else "",
+        "company": job.company if job else "",
+        "status": invite.status,
+        "sentAt": invite.sent_at.isoformat().replace("+00:00", "Z"),
+        "expiresAt": invite.expires_at.isoformat().replace("+00:00", "Z"),
+    }
+
+
+@app.get("/api/employer/jobs")
+def employer_jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, {"employer"})
+    jobs = db.scalars(
+        select(Job)
+        .where(Job.employer_id == user.id)
+        .order_by(Job.id)
+    ).all()
+    reply = []
+    for job in jobs:
+        applicant_count = db.scalar(
+            select(func.count(Application.id)).where(Application.job_id == job.id)
+        ) or 0
+        reply.append({"id": job.id, "title": job.title, "applicants": applicant_count})
+    return reply
+
+
+@app.get("/api/employer/jobs/{job_id}/candidates")
+def employer_candidates(
+    job_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _owned_employer_job(db, job_id, user)
+    applications = db.scalars(
+        select(Application).where(Application.job_id == job.id).order_by(Application.id)
+    ).all()
+    cards = []
+    for application in applications:
+        attempt = _passed_application_attempt(db, application)
+        if attempt is None:
+            continue
+        student = db.get(User, application.student_id)
+        candidate_code = student.candidate_code if student else None
+        if not candidate_code:
+            continue
+        score = db.scalar(select(Score).where(Score.attempt_id == attempt.id))
+        if score is None:
+            continue
+        invite = db.scalar(
+            select(Invite).where(
+                Invite.job_id == job.id,
+                Invite.candidate_code == candidate_code,
+            )
+        )
+        cards.append(
+            {
+                "candidateCode": candidate_code,
+                "total": score.total,
+                "breakdown": score.breakdown,
+                "integrity": "reviewed" if _human_cleared(db, attempt.id) else "clear",
+                "reason": {
+                    "en": hide_identity_for_candidate(db, candidate_code, score.reason.get("en", "")),
+                    "hi": hide_identity_for_candidate(db, candidate_code, score.reason.get("hi", "")),
+                },
+                "inviteStatus": invite.status if invite else None,
+            }
+        )
+    cards.sort(key=lambda card: (-card["total"], card["candidateCode"]))
+    return cards
+
+
+@app.get("/api/employer/jobs/{job_id}/candidates/{candidate_code}")
+def employer_blind_report(
+    job_id: str,
+    candidate_code: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _owned_employer_job(db, job_id, user)
+    student = db.scalar(select(User).where(User.candidate_code == candidate_code))
+    if student is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    application = db.scalar(
+        select(Application).where(
+            Application.job_id == job.id,
+            Application.student_id == student.id,
+        )
+    )
+    if application is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    attempt = _passed_application_attempt(db, application)
+    score = db.scalar(select(Score).where(Score.attempt_id == application.attempt_id)) if attempt else None
+    if attempt is None or score is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+    invite = db.scalar(
+        select(Invite).where(
+            Invite.job_id == job.id,
+            Invite.candidate_code == candidate_code,
+        )
+    )
+    work = []
+    for level in db.scalars(
+        select(AttemptLevel).where(AttemptLevel.attempt_id == attempt.id).order_by(AttemptLevel.number)
+    ).all():
+        submitted = db.scalar(
+            select(LevelSubmission).where(
+                LevelSubmission.attempt_id == attempt.id,
+                LevelSubmission.level_number == level.number,
+            ).order_by(LevelSubmission.submitted_at.desc())
+        )
+        submitted_answers = submitted.answers if submitted else {}
+        answers = submitted_answers or {
+            answer.question_id: answer.value
+            for answer in db.scalars(select(Answer).where(Answer.attempt_id == attempt.id)).all()
+        }
+        question_scores = {
+            item.get("questionId"): item
+            for item in score.question_scores
+            if isinstance(item, dict)
+        }
+        for question in level.public.get("questions", []):
+            question_id = question["id"]
+            prompt = hide_identity_for_candidate(
+                db,
+                candidate_code,
+                str(question.get("prompt", {}).get("en", "")),
+            )
+            code = hide_identity_for_candidate(
+                db,
+                candidate_code,
+                str(answers.get(question_id, "")),
+            )
+            qscore = question_scores.get(question_id, {})
+            work.append(
+                {
+                    "questionId": question_id,
+                    "prompt": {
+                        "en": prompt,
+                        "hi": hide_identity_for_candidate(
+                            db,
+                            candidate_code,
+                            str(question.get("prompt", {}).get("hi", "")),
+                        ),
+                    },
+                    "code": code,
+                    "score": qscore.get("score", 0),
+                    "max": qscore.get("max", question.get("points", 0)),
+                }
+            )
+
+    viva = db.scalar(select(Viva).where(Viva.attempt_id == attempt.id))
+    transcript = []
+    if viva is not None:
+        questions = {question["id"]: question for question in viva.questions or []}
+        for answer in db.scalars(
+            select(VivaAnswer).where(VivaAnswer.viva_id == viva.id).order_by(VivaAnswer.id)
+        ).all():
+            question = questions.get(answer.question_id)
+            question_text = question.get("text", {}) if question else {}
+            transcript.append(
+                {
+                    "question": {
+                        "en": hide_identity_for_candidate(db, candidate_code, str(question_text.get("en", ""))),
+                        "hi": hide_identity_for_candidate(db, candidate_code, str(question_text.get("hi", ""))),
+                    },
+                    "answer": hide_identity_for_candidate(db, candidate_code, answer.text),
+                }
+            )
+
+    return {
+        "candidateCode": candidate_code,
+        "total": score.total,
+        "breakdown": score.breakdown,
+        "integrity": "reviewed" if _human_cleared(db, attempt.id) else "clear",
+        "reason": {
+            "en": hide_identity_for_candidate(db, candidate_code, score.reason.get("en", "")),
+            "hi": hide_identity_for_candidate(db, candidate_code, score.reason.get("hi", "")),
+        },
+        "inviteStatus": invite.status if invite else None,
+        "work": work,
+        "viva": {"changePassed": score.change_passed, "transcript": transcript},
+    }
+
+
+@app.get("/api/employer/jobs/{job_id}/invites")
+def employer_invites(
+    job_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _owned_employer_job(db, job_id, user)
+    now = utc_now()
+    rows = db.scalars(
+        select(Invite).where(Invite.job_id == job.id).order_by(Invite.sent_at, Invite.id)
+    ).all()
+    reply = []
+    for invite in rows:
+        if invite.status == "pending" and now >= invite.expires_at:
+            invite.status = "expired"
+    db.commit()
+    for invite in rows:
+        reply.append(
+            {
+                "id": invite.id,
+                "jobId": invite.job_id,
+                "candidateCode": invite.candidate_code,
+                "status": invite.status,
+                "sentAt": invite.sent_at.isoformat().replace("+00:00", "Z"),
+                "expiresAt": invite.expires_at.isoformat().replace("+00:00", "Z"),
+                "outcome": invite.outcome,
+                "outcomeReason": invite.outcome_reason,
+            }
+        )
+    return reply
+
+
+@app.post("/api/employer/jobs/{job_id}/invites")
+def send_invite(
+    job_id: str,
+    payload: InviteRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _owned_employer_job(db, job_id, user)
+    existing = db.scalar(
+        select(Invite).where(
+            Invite.job_id == job.id,
+            Invite.candidate_code == payload.candidateCode,
+        )
+    )
+    if existing is not None:
+        return {
+            "id": existing.id,
+            "jobId": existing.job_id,
+            "candidateCode": existing.candidate_code,
+            "status": existing.status,
+            "sentAt": existing.sent_at.isoformat().replace("+00:00", "Z"),
+            "expiresAt": existing.expires_at.isoformat().replace("+00:00", "Z"),
+            "outcome": existing.outcome,
+            "outcomeReason": existing.outcome_reason,
+        }
+
+    student = db.scalar(select(User).where(User.candidate_code == payload.candidateCode))
+    application = None
+    if student is not None:
+        application = db.scalar(
+            select(Application).where(
+                Application.job_id == job.id,
+                Application.student_id == student.id,
+            )
+        )
+    if application is None or _passed_application_attempt(db, application) is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+    now = utc_now()
+    invite = Invite(
+        id=f"invite_{uuid.uuid4().hex}",
+        job_id=job.id,
+        candidate_code=payload.candidateCode,
+        employer_id=user.id,
+        status="pending",
+        sent_at=now,
+        expires_at=now + timedelta(hours=72),
+    )
+    db.add(invite)
+    db.commit()
+    return {
+        "id": invite.id,
+        "jobId": invite.job_id,
+        "candidateCode": invite.candidate_code,
+        "status": invite.status,
+        "sentAt": invite.sent_at.isoformat().replace("+00:00", "Z"),
+        "expiresAt": invite.expires_at.isoformat().replace("+00:00", "Z"),
+        "outcome": invite.outcome,
+        "outcomeReason": invite.outcome_reason,
+    }
+
+
+@app.get("/api/employer/invites/{invite_id}/identity")
+def reveal_identity(
+    invite_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"employer"})
+    invite = db.scalar(select(Invite).where(Invite.id == invite_id))
+    job = db.get(Job, invite.job_id) if invite is not None else None
+    if (
+        invite is None
+        or job is None
+        or invite.employer_id != user.id
+        or job.employer_id != user.id
+        or invite.status != "accepted"
+    ):
+        return api_error("IDENTITY_LOCKED", "Identity is available only after the student accepts.")
+
+    db.add(
+        IdentityView(
+            id=f"iview_{uuid.uuid4().hex}",
+            invite_id=invite.id,
+            employer_id=user.id,
+            viewed_at=utc_now(),
+        )
+    )
+    db.commit()
+    identity = revealed_identity(db, invite.candidate_code)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return identity
+
+
+@app.post("/api/employer/invites/{invite_id}/outcome")
+def record_invite_outcome(
+    invite_id: str,
+    payload: OutcomeRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"employer"})
+    invite = db.scalar(select(Invite).where(Invite.id == invite_id).with_for_update())
+    job = db.get(Job, invite.job_id) if invite is not None else None
+    if (
+        invite is None
+        or job is None
+        or invite.employer_id != user.id
+        or job.employer_id != user.id
+    ):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if invite.status != "accepted":
+        return api_error("IDENTITY_LOCKED", "The outcome is available only after acceptance.")
+    if payload.outcome == "not_interviewed" and len(payload.reason.strip()) < 1:
+        return api_error("VALIDATION", "A reason is required when the candidate is not interviewed.")
+    invite.outcome = payload.outcome
+    invite.outcome_reason = payload.reason if payload.outcome == "not_interviewed" else None
+    db.commit()
+    return {
+        "id": invite.id,
+        "jobId": invite.job_id,
+        "candidateCode": invite.candidate_code,
+        "status": invite.status,
+        "sentAt": invite.sent_at.isoformat().replace("+00:00", "Z"),
+        "expiresAt": invite.expires_at.isoformat().replace("+00:00", "Z"),
+        "outcome": invite.outcome,
+        "outcomeReason": invite.outcome_reason,
+    }
+
+
+@app.get("/api/employer/jobs/{job_id}/comparison")
+def employer_comparison(
+    job_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _owned_employer_job(db, job_id, user)
+    candidate_codes = [
+        code
+        for code in db.scalars(select(User.candidate_code).where(User.candidate_code.is_not(None))).all()
+        if code
     ]
+    resume = resume_ranks(db, candidate_codes, job.keywords or [])
+
+    skill_attempts: dict[str, int] = {}
+    for candidate_code in candidate_codes:
+        student = db.scalar(select(User).where(User.candidate_code == candidate_code))
+        if student is None:
+            continue
+        attempt = db.scalar(
+            select(Attempt).where(
+                Attempt.user_id == student.id,
+                Attempt.role_id == job.role_id,
+                Attempt.status == "passed",
+            ).order_by(Attempt.number.desc())
+        )
+        if attempt is not None:
+            score = db.scalar(select(Score).where(Score.attempt_id == attempt.id))
+            if score is not None:
+                skill_attempts[candidate_code] = score.total
+    skill_ranked = sorted(skill_attempts, key=lambda code: (-skill_attempts[code], code))
+    skill_ranks = {candidate_code: index for index, candidate_code in enumerate(skill_ranked, start=1)}
+
+    rows = []
+    for candidate_code in candidate_codes:
+        student = db.scalar(select(User).where(User.candidate_code == candidate_code))
+        status = "not_shortlisted"
+        skill_rank = None
+        if student is not None:
+            attempts = db.scalars(
+                select(Attempt).where(
+                    Attempt.user_id == student.id,
+                    Attempt.role_id == job.role_id,
+                )
+            ).all()
+            if any(attempt.status == "under_review" for attempt in attempts):
+                status = "under_review"
+            elif candidate_code in skill_attempts:
+                status = "shortlisted"
+                skill_rank = skill_ranks[candidate_code]
+        rows.append(
+            {
+                "candidateCode": candidate_code,
+                "resumeRank": resume.get(candidate_code),
+                "skillRank": skill_rank,
+                "status": status,
+            }
+        )
+    rows.sort(key=lambda row: (row["resumeRank"] if row["resumeRank"] is not None else 999999, row["candidateCode"]))
+    return {
+        "label": "Simulated shortlist, not a hiring decision",
+        "formula": "college tier 50, marks 30, resume keywords 20",
+        "rows": rows,
+    }
 
 
 def close_expired_level(db: Session, attempt: Attempt, now) -> None:

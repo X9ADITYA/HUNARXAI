@@ -110,3 +110,24 @@ class EventInput(BaseModel):
 class EventBatchRequest(BaseModel):
     model_config = camel_model()
     events: list[EventInput] = Field(max_length=50)
+
+
+class ApplyRequest(BaseModel):
+    model_config = camel_model()
+    attemptId: str
+
+
+class InviteRequest(BaseModel):
+    model_config = camel_model()
+    candidateCode: str
+
+
+class InviteRespondRequest(BaseModel):
+    model_config = camel_model()
+    decision: Literal["accept", "decline"]
+
+
+class OutcomeRequest(BaseModel):
+    model_config = camel_model()
+    outcome: Literal["interviewed", "not_interviewed"]
+    reason: str = ""
