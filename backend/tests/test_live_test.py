@@ -14,6 +14,8 @@ STEP = {"id": "point-param", "kind": "point", "seconds": 5, "prompt": {"en": "Po
 
 
 def fake_integrity(path, payload, timeout=10):
+    if path == "/integrity/live/hear":
+        return {"text": "my voice is clear", "source": "sarvam"}
     if path == "/integrity/live/review":
         return {"flags": [], "aiReviewed": False, "needsReview": False}
     if path == "/integrity/live/steps":
@@ -77,3 +79,26 @@ def test_repeated_log_entries_are_stored_once(setup):
         assert client.post(root + "/events", headers=student, json={"events": [entry]}).status_code == 200
     with sessions() as db:
         assert db.get(LiveTest, root.rsplit("/", 1)[1]).events == [entry]
+
+
+def test_a_sentence_is_written_down_a_limited_number_of_times(setup):
+    client, _, student, root, _ = setup
+    wav = {**student, "Content-Type": "audio/wav"}
+    assert client.post(root + "/hear", headers=wav, content=b"RIFF").json() == {"text": "my voice is clear"}
+    assert client.post(root + "/hear", headers=wav, content=b"x" * 600_000).status_code == 422
+    for _ in range(live_test.MAX_HEARS - 1):
+        assert client.post(root + "/hear", headers=wav, content=b"RIFF").status_code == 200
+    assert client.post(root + "/hear", headers=wav, content=b"RIFF").status_code == 409
+
+
+def test_a_long_chat_does_not_make_the_answer_late(setup):
+    client, sessions, student, root, _ = setup
+    client.post(root + "/steps/point-param/open", headers=student)
+    with sessions() as db:
+        row = db.get(LiveTest, root.rsplit("/", 1)[1])
+        step = dict(row.steps["point-param"])
+        step["openedAt"] = (live_test._parse(step["openedAt"]) - timedelta(seconds=100)).isoformat()
+        row.steps = {"point-param": step}
+        db.commit()
+    answer = {"target": "1:6", "pausedSeconds": 98}
+    assert client.post(root + "/steps/point-param/answer", headers=student, json=answer).json() == {"passed": True}

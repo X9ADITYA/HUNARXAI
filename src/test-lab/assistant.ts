@@ -1,7 +1,11 @@
 // Voice help through Gemini Live. The API key stays on the server; we get a one-use token.
 import type { Lang } from './steps';
+import { PCM_WORKLET } from './pcm';
+import { loudness } from './voice';
 
 export type AssistantEvents = {
+  /** Someone is making a speech-like sound; the words arrive about a second later. */
+  onSound: () => void;
   /** The student started saying something. */
   onHeard: (text: string) => void;
   /** The assistant began speaking an answer. */
@@ -20,17 +24,6 @@ export type Assistant = {
   stopTalking: () => void;
   close: () => void;
 };
-
-const WORKLET = `
-registerProcessor('pcm', class extends AudioWorkletProcessor {
-  constructor() { super(); this.buffer = []; }
-  process(inputs) {
-    const channel = inputs[0][0];
-    if (channel) for (const v of channel) this.buffer.push(Math.max(-1, Math.min(1, v)) * 0x7fff);
-    if (this.buffer.length >= 1600) this.port.postMessage(Int16Array.from(this.buffer.splice(0)));
-    return true;
-  }
-});`;
 
 export function toBase64(bytes: Uint8Array): string {
   let text = '';
@@ -105,7 +98,12 @@ export async function connectAssistant(
     heard = said = '';
   };
 
-  const session = await ai.live.connect({
+  let refused = (_: Error) => {};
+  const refusal = new Promise<never>((_, reject) => { refused = reject; });
+  refusal.catch(() => {}); // reported below
+  let live = false;
+
+  const connecting = ai.live.connect({
     model,
     // The token already fixes the instructions and tools.
     config: { responseModalities: [Modality.AUDIO] },
@@ -147,7 +145,8 @@ export async function connectAssistant(
       },
       onerror: (error) => console.error('Voice help error:', error.message),
       onclose: (event) => {
-        if (!closed) {
+        refused(new Error(`Voice help refused: ${event.code} ${event.reason}`));
+        if (!closed && live) {
           console.error('Voice help closed:', event.code, event.reason);
           events.onClosed();
         }
@@ -155,13 +154,39 @@ export async function connectAssistant(
     },
   });
 
+  // When the free allowance is used up, the connection opens and is then closed,
+  // and the library would wait for ever.
+  let session: Awaited<typeof connecting>;
+  try {
+    session = await Promise.race([
+      connecting,
+      refusal,
+      new Promise<never>((_, no) => setTimeout(no, 6000, new Error('Voice help did not answer'))),
+    ]);
+  } catch (error) {
+    closed = true;
+    speaker.close();
+    connecting.then((late) => late.close(), () => {});
+    throw error;
+  }
+  live = true;
+
   const microphone = new AudioContext({ sampleRate: 16000 });
-  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+  const url = URL.createObjectURL(new Blob([PCM_WORKLET], { type: 'application/javascript' }));
   await microphone.audioWorklet.addModule(url);
   URL.revokeObjectURL(url);
   const node = new AudioWorkletNode(microphone, 'pcm');
+  let room = 0.01; // how loud this room is when nobody speaks
+  let loud = 0;
   node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
     if (!listening || closed) return;
+    const level = loudness(data);
+    if (level > Math.max(0.015, room * 3)) {
+      if (++loud >= 3) events.onSound();
+    } else {
+      loud = 0;
+      room = room * 0.95 + level * 0.05;
+    }
     session.sendRealtimeInput({
       audio: { data: toBase64(new Uint8Array(data.buffer)), mimeType: 'audio/pcm;rate=16000' },
     });

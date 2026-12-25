@@ -25,11 +25,13 @@ router = APIRouter(prefix="/api/live-tests")
 
 MAX_OPENS = 4  # the instruction and three repeats
 GRACE_SECONDS = 5  # for the network
-MAX_PAUSE_SECONDS = 60  # voice questions pause the timer in the browser
+MAX_PAUSE_SECONDS = 240  # voice questions pause the timer in the browser; one answer can take half a minute
 MAX_EVENTS = 5000
 MAX_CHUNKS = 720  # one hour of five-second pieces
 MAX_RECORDING_BYTES = 100 * 1024 * 1024
 MAX_VOICE_TOKENS = 3
+MAX_HEARS = 12  # sentences written down for the microphone check
+MAX_SENTENCE_BYTES = 500_000  # about fifteen seconds
 
 TestId = Annotated[str, PathParameter(pattern=r"^live_[0-9a-f]{32}$")]
 StepId = Annotated[str, PathParameter(min_length=1, max_length=40)]
@@ -266,13 +268,37 @@ def finish(
     }
 
 
+@router.post("/{live_test_id}/hear")
+def hear(
+    live_test_id: TestId,
+    data: Annotated[bytes, Body(media_type="audio/wav")],
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Writes down one sentence for the microphone check. The sound is not kept."""
+    test = _owned(db, live_test_id, user, lock=False)
+    used = test.private.get("hears", 0)
+    if used >= MAX_HEARS:
+        return api_error("WRONG_STATE", "The microphone check was used too often.")
+    if not data or len(data) > MAX_SENTENCE_BYTES:
+        return api_error("VALIDATION", "The recording must be a short sentence.")
+    _lock(db, test)
+    test.private = {**test.private, "hears": used + 1}
+    db.commit()
+    try:
+        reply = integrity_post_sync("/integrity/live/hear", {"audio": base64.b64encode(data).decode(), "lang": test.lang}, timeout=12)
+        return {"text": reply["text"]}
+    except (IntegrityUnavailable, KeyError):
+        return api_error("RUNNER_BUSY", "Speech recognition is unavailable.")
+
+
 @router.post("/{live_test_id}/voice-token")
 def voice_token(live_test_id: TestId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     test = _owned(db, live_test_id, user, lock=False)
     if test.voice_tokens >= MAX_VOICE_TOKENS:
         return api_error("WRONG_STATE", "Voice help was already used for this test.")
     try:
-        reply = integrity_post_sync("/integrity/live-token", {})
+        reply = integrity_post_sync("/integrity/live-token", {"attempt": test.voice_tokens})
         if not reply.get("token"):
             raise IntegrityUnavailable("No voice.")
     except IntegrityUnavailable:

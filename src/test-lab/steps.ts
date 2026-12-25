@@ -16,12 +16,6 @@ export function words(line: string, number: number): { text: string; pos: string
   });
 }
 
-const REPEAT = /\brepeat\b|once more|say (that |it )?again|dobara|dubara|phir se|fir se|रिपीट|दोबारा|दुबारा|फिर से/i;
-
-export function asksToRepeat(transcript: string): boolean {
-  return REPEAT.test(transcript);
-}
-
 /** True when at least half of the phrase's words were heard. */
 export function heardPhrase(transcript: string, phrase: string): boolean {
   const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u093c\u0901\u0902]/g, '').replace(/[.,!?।]/g, ' ').split(/\s+/).filter(Boolean);

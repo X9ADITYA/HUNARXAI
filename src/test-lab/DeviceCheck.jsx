@@ -1,30 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { createTurnCheck, loadFaceReader } from './face';
-import { canListen, listen, speak, stopSpeaking } from './voice';
+import SAY from './checks.json';
+import { preload, recordSentence, speak, stopSpeaking } from './voice';
 import { heardPhrase } from './steps';
 
 const PHRASE = { en: 'My voice is clear and I am ready', hi: 'मेरी आवाज़ साफ़ है और मैं तैयार हूँ' };
-const SAY = {
-  face: { en: 'Look straight at the camera.', hi: 'सीधे कैमरे की ओर देखिए।' },
-  left: { en: 'Slowly turn your head to your left.', hi: 'धीरे से अपना सिर बाईं ओर घुमाइए।' },
-  right: { en: 'Now turn your head to your right.', hi: 'अब अपना सिर दाईं ओर घुमाइए।' },
-  voice: { en: 'Now read the sentence on the screen aloud.', hi: 'अब स्क्रीन पर लिखा वाक्य ज़ोर से पढ़िए।' },
-};
 
-export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, onDone }) {
+export default function DeviceCheck({ lang, hear, stream, faceReader, onFaceReader, onDone }) {
   const video = useRef(null);
   const [passed, setPassed] = useState({ face: false, left: false, right: false, voice: false });
   const [level, setLevel] = useState(0);
   const turnCheck = useRef(null);
   const [seen, setSeen] = useState({ faces: 1, turned: 0 });
-  const useLoudness = useRef(!canListen()); // when speech cannot be recognised here
-  const step = useRef(null);
+  const [hearing, setHearing] = useState('');
   const [heard, setHeard] = useState('');
   const [faceState, setFaceState] = useState('loading'); // loading | ready | failed
 
   const current = ['face', 'left', 'right', 'voice'].find((key) => !passed[key]);
-  step.current = current;
   const pass = (key) => setPassed((old) => (old[key] ? old : { ...old, [key]: true }));
 
   useEffect(() => {
@@ -47,7 +40,8 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
   }, [onFaceReader]);
 
   useEffect(() => {
-    if (current) speak(SAY[current][lang], lang);
+    Object.values(SAY).forEach((text) => preload(text[lang], lang));
+    if (current && current !== 'voice') speak(SAY[current][lang], lang);
     return stopSpeaking;
   }, [current, lang]);
 
@@ -71,13 +65,10 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
     const analyser = context.createAnalyser();
     context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Uint8Array(analyser.fftSize);
-    let loud = 0;
     const timer = setInterval(() => {
       analyser.getByteTimeDomainData(samples);
       const peak = samples.reduce((max, v) => Math.max(max, Math.abs(v - 128)), 0) / 128;
       setLevel(peak);
-      // Without speech recognition, a second of clear sound is the microphone check.
-      if (step.current === 'voice' && useLoudness.current && !window.speechSynthesis?.speaking && peak > 0.1 && ++loud >= 6) pass('voice');
     }, 150);
     return () => {
       clearInterval(timer);
@@ -85,18 +76,35 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
     };
   }, [stream]);
 
+  // Listen to one sentence at a time and let the server write down what was said.
   useEffect(() => {
-    if (current !== 'voice') return undefined;
-    const loudnessWillDo = () => { useLoudness.current = true; };
-    let all = ''; // a pause must not lose the words already heard
-    const stop = listen(lang, (text) => {
-      setHeard(text);
-      all = `${all} ${text}`.slice(-600);
-      if (heardPhrase(all, PHRASE[lang])) pass('voice');
-    }, loudnessWillDo);
-    const timer = setTimeout(loudnessWillDo, 12_000);
-    return () => { clearTimeout(timer); stop(); };
-  }, [current, lang]);
+    if (current !== 'voice' || !stream.getAudioTracks().length) return undefined;
+    const stop = new AbortController();
+    (async () => {
+      await speak(SAY.voice[lang], lang);
+      let all = ''; // a pause must not lose the words already heard
+      for (let tries = 1; !stop.signal.aborted; tries++) {
+        setHearing('listening');
+        const wav = await recordSentence(stream, stop.signal);
+        if (stop.signal.aborted) return;
+        if (!wav) continue;
+        setHearing('checking');
+        const text = await hear(wav).catch((error) => {
+          console.error('Could not check the sentence:', error.message);
+          return null;
+        });
+        if (stop.signal.aborted) return;
+        setHeard(text ?? '');
+        all = `${all} ${text ?? ''}`;
+        // A clear voice is enough if the check is down, or an accent is not understood.
+        if (text === null || heardPhrase(all, PHRASE[lang]) || tries >= 3) return pass('voice');
+      }
+    })().catch((error) => {
+      console.error('Microphone check failed:', error);
+      setHearing('failed');
+    });
+    return () => stop.abort();
+  }, [current, lang, stream]);
 
   const items = [
     ['face', lang === 'hi' ? 'चेहरा दिख रहा है' : 'Your face is visible'],
@@ -132,7 +140,15 @@ export default function DeviceCheck({ lang, stream, faceReader, onFaceReader, on
       <div className="space-y-3">
         <h2 className="font-display text-xl font-extrabold">{current ? SAY[current][lang] : lang === 'hi' ? 'सब ठीक है' : 'All checks passed'}</h2>
         {current === 'voice' && <p className="rounded-xl bg-[#EBF1FF] p-3 text-lg font-bold text-[#1B2559]">“{PHRASE[lang]}”</p>}
-        {current === 'voice' && heard && <p className="text-sm opacity-70">{heard}</p>}
+        {current === 'voice' && (
+          <p role="status" className="text-sm">
+            {hearing === 'listening' && (heard
+              ? (lang === 'hi' ? `सुना: “${heard}”। कृपया फिर से पढ़िए।` : `I heard “${heard}”. Please read it once more.`)
+              : (lang === 'hi' ? 'सुन रहा हूँ…' : 'Listening…'))}
+            {hearing === 'checking' && (lang === 'hi' ? 'जाँच रहा हूँ…' : 'Checking…')}
+            {hearing === 'failed' && (lang === 'hi' ? 'माइक्रोफ़ोन नहीं चला।' : 'The microphone did not work.')}
+          </p>
+        )}
         <ul className="space-y-1">
           {items.map(([key, label]) => (
             <li key={key} className="flex items-center gap-2 text-sm font-semibold">

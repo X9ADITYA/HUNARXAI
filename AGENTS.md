@@ -364,3 +364,10 @@ Note: the frontend is at the repository root, not in `/frontend`.
 - Four tests: Python and SQL, two levels each (`integrity/livetest.py`). Student SQL runs read-only in an in-memory database.
 - After a test, `integrity/review.py` applies screen rules and asks Gemini to watch the recording. Flags go to `/reviewer`; only a person can stop a test from counting. If Gemini is unreachable the rules still apply and the result is marked as not AI-reviewed.
 - Reviewers are the verified emails in `REVIEWER_EMAILS`, or the demo reviewer on a local setup.
+
+## 13. Voice in the live test
+
+- Instructions are Gemini recordings in `public/audio`. After changing a prompt in `integrity/livetest.py` or `src/test-lab/checks.json`, run `scripts/make_audio.py`; a test fails if one is missing. The browser's own speech voices and recognition are not used.
+- Talking to the helper: Gemini Live, with fallback models in `integrity/live.py`. The free allowance is small, per model.
+- The sentence read aloud before a test: Sarvam (`SARVAM_API_KEY`), or Gemini without it (`integrity/hearing.py`).
+- After an answer the student gets at least 10 seconds, or the whole step if it is shorter.

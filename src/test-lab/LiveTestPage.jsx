@@ -4,6 +4,7 @@ import DeviceCheck from './DeviceCheck';
 import Walkthrough from './Walkthrough';
 import { createLog, startRecording } from './recorder';
 import { startLiveTest } from './api';
+import { preload } from './voice';
 
 const storedLang = () => {
   try { return JSON.parse(localStorage.getItem('benchwork_v2_lang')) === 'hi' ? 'hi' : 'en'; } catch { return 'en'; }
@@ -36,6 +37,7 @@ export default function LiveTestPage() {
     try {
       const started = api ?? (await startLiveTest(lang, new URLSearchParams(window.location.search).get('test') ?? undefined));
       setApi(started);
+      started.steps.forEach((step) => preload(step.prompt[lang], lang));
       return started;
     } catch (problem) {
       setError(`The test cannot start: ${problem.message}`);
@@ -167,9 +169,9 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear 4 short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask 3 questions about what an instruction means.</p>
+          <p>You will hear 4 short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask up to 8 questions about what an instruction means.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
-            Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
+            Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google and Sarvam AI, so it can be understood and answered.
           </p>
           {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
           <button type="button" onClick={allow} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
@@ -182,7 +184,7 @@ export default function LiveTestPage() {
           )}
         </div>
       ) : stage === 'check' ? (
-        <DeviceCheck lang={lang} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
+        <DeviceCheck lang={lang} hear={api.hear} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
       ) : stage === 'test' ? (
         <Walkthrough lang={lang} api={api} log={log.current} stream={stream} onDone={finished} />
       ) : stage === 'saving' ? (

@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectAssistant } from './assistant';
-import { asksToRepeat, MAX_REPEATS, words } from './steps';
-import { canListen, listen, speak, stopSpeaking } from './voice';
+import { MAX_REPEATS, words } from './steps';
+import { speak, stopSpeaking } from './voice';
 
 const HOLD_MS = 600;
 const PAUSE_MS = 2000;
-const MAX_QUESTIONS = 3;
+const MAX_QUESTIONS = 8;
 // The timer never stays paused longer than this: waiting for an answer, then during one.
 const WAIT_MS = 8000;
-const ANSWER_MS = 30000;
+const ANSWER_MS = 45000;
+// After an answer: a moment to ask more, then at least this long to do the step.
+const FOLLOW_UP_MS = 2500;
+const FRESH_SECONDS = 10;
+// A sound alone holds the timer briefly, until the words arrive.
+const SOUND_MS = 2500;
+const MAX_SOUND_MS = 10000;
 
 /** Every word and line can be pointed at; only the server knows which one counts. */
 function CodeView({ code }) {
@@ -46,6 +52,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const assistant = useRef(null);
   const pausedAt = useRef(0);
   const answering = useRef(false);
+  const answered = useRef(false); // got an answer since the timer last ran
+  const soundSince = useRef(0);
   const resumeTimer = useRef(null);
   const handlers = useRef({});
   const usingAssistant = voice === 'on' && questions < MAX_QUESTIONS;
@@ -61,6 +69,15 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     pausedTotal.current += performance.now() - pausedAt.current;
     pausedAt.current = 0;
     setPaused(false);
+    soundSince.current = 0;
+    if (!answered.current) return;
+    // Nobody should hear an explanation and then have one second left.
+    answered.current = false;
+    const missing = Math.min(step.seconds, FRESH_SECONDS) - (step.seconds - elapsed());
+    if (missing > 0) {
+      openedAt.current += missing * 1000;
+      pausedTotal.current += missing * 1000;
+    }
   };
 
   const pause = (limit) => {
@@ -105,17 +122,31 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
 
   // Read through a ref, so the voice session always sees the current step.
   handlers.current = {
+    onSound: () => {
+      if (answering.current || phase !== 'open') return;
+      // Words already heard, or an answer just given, hold the timer for longer than this.
+      if (pausedAt.current && !soundSince.current) return;
+      soundSince.current ||= performance.now();
+      if (performance.now() - soundSince.current < MAX_SOUND_MS) pause(SOUND_MS);
+    },
     onHeard: () => {
+      soundSince.current = 0;
       if (!answering.current) pause(WAIT_MS);
     },
     onAnswering: () => {
       if (answering.current || phase !== 'open') return;
       answering.current = true;
+      answered.current = true;
       setQuestions((n) => n + 1);
       log.add('question_answered', { step: step.id });
       pause(ANSWER_MS);
     },
-    onQuiet: resume,
+    onQuiet: () => {
+      const wasAnswering = answering.current;
+      answering.current = false;
+      if (wasAnswering) pause(FOLLOW_UP_MS);
+      else resume();
+    },
     onRepeat: () => {
       resume();
       repeat();
@@ -131,9 +162,16 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   useEffect(() => {
     if (!stream) return undefined;
     let active = true;
-    const names = ['onHeard', 'onAnswering', 'onQuiet', 'onRepeat', 'onTranscript', 'context', 'onClosed'];
+    const names = ['onSound', 'onHeard', 'onAnswering', 'onQuiet', 'onRepeat', 'onTranscript', 'context', 'onClosed'];
     const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
-    connectAssistant(stream, lang, api.voiceToken, events)
+    // Each new token is for the next model, in case one is out of free allowance.
+    const connect = () => connectAssistant(stream, lang, api.voiceToken, events);
+    connect()
+      .catch((error) => {
+        if (!active) throw error;
+        console.warn(error.message);
+        return connect();
+      })
       .then((connected) => {
         if (!active) return connected.close();
         assistant.current = connected;
@@ -154,7 +192,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   // A slow network must not hold up the test for long.
   useEffect(() => {
     if (voice !== 'connecting') return undefined;
-    const timer = setTimeout(() => setVoice('off'), 12000);
+    const timer = setTimeout(() => setVoice('off'), 15000);
     return () => clearTimeout(timer);
   }, [voice]);
 
@@ -206,18 +244,6 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     }, 200);
     return () => clearInterval(timer);
   }, [phase, index, asked]);
-
-  useEffect(() => {
-    // With voice help on, it handles "please repeat" itself.
-    if (phase !== 'open' || usingAssistant || voice === 'connecting') return undefined;
-    let heard = false;
-    return listen(lang, (text) => {
-      if (!heard && asksToRepeat(text)) {
-        heard = true;
-        repeat();
-      }
-    });
-  }, [phase, index, asked, usingAssistant, voice]);
 
   // The pointer may already be resting on a word when the window opens.
   useEffect(() => {
@@ -308,9 +334,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
         <span className="text-sm opacity-70">
           {voice === 'connecting' && 'Connecting voice help…'}
           {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
-          {!usingAssistant && voice !== 'connecting' && (canListen()
-            ? `${voice === 'on' ? 'No questions left. ' : 'Voice help is off. '}You can still say “please repeat”.`
-            : 'This browser cannot hear you, so use the button.')}
+          {!usingAssistant && voice !== 'connecting' && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
         </span>
         {phase === 'done' && <span className="font-bold text-[#0EA874]">Done</span>}
         {phase === 'missed' && <span className="font-bold text-[#D94618]">Time is up</span>}

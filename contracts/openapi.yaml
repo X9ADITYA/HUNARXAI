@@ -96,6 +96,34 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/live-tests/{id}/hear:
+    post:
+      summary: Write down one sentence for the microphone check (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                properties:
+                  text:
+                    type: string
   /api/hiring/tests:
     get:
       summary: Live tests a job can require
