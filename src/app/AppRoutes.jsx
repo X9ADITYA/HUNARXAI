@@ -10,6 +10,7 @@ const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
 const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
 const PeerSessions = lazy(() => import('../peer/PeerSessions.jsx'));
 const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
+const QuickTry = lazy(() => import('../peer/QuickTry.jsx'));
 const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
 const AdminPage = lazy(() => import('../admin/AdminPage.jsx'));
 
@@ -90,6 +91,8 @@ export const appRoutes = [
   { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
   { path: '/student/peer', element: pageElement('Peer teaching test', PeerSessions) },
+  // Development only: one person plays both students.
+  ...(import.meta.env.DEV ? [{ path: '/student/peer/try', element: pageElement('Try peer teaching alone', QuickTry) }] : []),
   { path: '/student/peer/:sessionId', element: pageElement('Peer teaching room', PeerRoom) },
   // Kept mounted between the list and a student, so the search and the demo account stay.
   ...['/admin', '/admin/students/:candidateCode'].map((path) => ({ path, element: pageElement('Students', AdminPage, {}, RouteErrorBoundary) })),

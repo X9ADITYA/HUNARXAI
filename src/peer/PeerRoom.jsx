@@ -120,7 +120,7 @@ function NotMatched({ t, all }) {
   return <div className="space-y-3"><p role="status">{t.notMatched}</p>{all}</div>;
 }
 
-function Report({ api, sessionId, lang }) {
+export function Report({ api, sessionId, lang }) {
   const t = TEXT[lang];
   const [reply, setReply] = useState(null);
   const [error, setError] = useState('');
