@@ -49,7 +49,7 @@ export default function SharedBoard({ card, lang, marks = [], pointers = [], onM
         {shown(1)}
       </div>
       {card.code && (
-        <div tabIndex={0} className="overflow-auto rounded-xl bg-[#0D1429] p-3 font-mono text-sm text-[#E8EDFF]" style={{ lineHeight: LINE }}>
+        <div tabIndex={0} className="overflow-auto rounded-xl bg-[#0D1429] p-3 font-mono text-sm text-[#E8EDFF]" style={{ lineHeight: LINE, fontVariantLigatures: 'none' }}>
           <pre className="relative m-0 w-max min-w-full pb-6 font-mono selection:bg-[#2554E8]" onMouseMove={place(0)} onMouseUp={onMark && mark}>
             <span ref={letter} aria-hidden="true" className="invisible absolute inline-block" style={{ height: `${LINE}em` }}>0</span>
             <code ref={code}>

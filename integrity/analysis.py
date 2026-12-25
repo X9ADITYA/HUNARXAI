@@ -29,6 +29,7 @@ def _lines(value) -> list | None:
 
 
 def analyse(tests: list, discussions: list) -> dict:
+    results = {name: found for name, found in (("codeTests", tests), ("groupDiscussions", discussions)) if found}
     prompt = (
         "You help a person who reviews students' test results. Say in simple English what these results show about one "
         "student. In a code test the student hears a short spoken instruction and has to point at the right place in "
@@ -36,8 +37,8 @@ def analyse(tests: list, discussions: list) -> dict:
         "they teach another student aloud and explain what they were taught.\n"
         "Use only what is in the results. Name the concept behind a done or missed task, not the task's words. Never "
         "guess about the person, their background, their honesty or their English. Never recommend hiring or rejecting. "
-        "Few results prove little: say so when there are only one or two.\n"
-        f"Results: {json.dumps({'codeTests': tests, 'groupDiscussions': discussions}, ensure_ascii=False)}\n"
+        "Never mention a kind of test that is not listed. Few results prove little: say so when there are only one or two.\n"
+        f"Results: {json.dumps(results, ensure_ascii=False)}\n"
         'Reply as JSON: {"summary": "2 or 3 short sentences", "strengths": ["up to 3 short points, each with its proof '
         'from the results"], "toPractise": ["up to 3 short points, each with one thing to practise"]}'
     )

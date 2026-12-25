@@ -202,3 +202,16 @@ vault and are never shown here. Every reply has `Cache-Control: no-store`.
   decision (`cleared`, `confirmed`) is never overwritten: WRONG_STATE. Rechecks never change a score.
 - A peer recheck is allowed when the report is `ready` or `failed`. `peer.restart_report(db, group_id) -> bool` claims it under the
   same lock as the normal report and starts it; false means it is already running. The old report stays if the new one fails.
+
+## Friends' rooms, the shared board and the moderator (25 Dec)
+
+- **Room:** `POST /api/peer/rooms` gives a 6-letter code. `POST /api/peer/rooms/join` takes it, also to come back. A room holds
+  two students, has one round and starts 4 seconds after both are in. `starts_at` is a day away until then.
+- **Going on early:** `POST .../next`. The teacher ends teaching, the one with doubts ends the doubts, both agree for the rest.
+  `end: true` ends the test for both. Only in rooms, never in planned sessions.
+- **Board:** mouse and highlights go over the WebRTC data channel `board` (`src/peer/board.ts` explains the events). Each student
+  uploads the own part as gzipped JSON (`PUT .../trace/{phase}/{seq}`, table `peer_traces`). Reviewers replay it.
+- **Moderator:** says whose turn it is, asks one question made from what the student said, keeps time and speaks up when it hears
+  nothing. Its fixed lines are in `src/peer/moderator.json`; run `scripts/make_audio.py` after changing one. A question written
+  live has no recording, so it is shown on screen.
+- **Badge:** finishing a discussion with enough speech to judge gives the `discussion` badge. The percent does not matter.

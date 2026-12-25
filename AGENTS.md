@@ -452,3 +452,11 @@ Not done: editing a job after posting, email or SMS notices, and messages inside
 - Servers: `deploy/backend.Dockerfile` and `deploy/integrity.Dockerfile`, built from the repository root. The backend needs a permanent disk at `/data` for recordings. CI builds and starts both.
 - Never set `LOCAL_RUNNER=true` online. `DEMO_LOGIN` decides who may use the demo login; never include `reviewer`, who can watch recordings.
 - Status on 25 Dec 2026: only the website is online. Login and tests there need the servers.
+
+## 17. Tests page, scores and friends' rooms (25 Dec 2026)
+
+- `/student/tests` is the one place for tests and own scores (`/src/tests/`, `GET /api/results`). A new test is one more entry in `allTests`. The sample Entry Test and Final Lab are gone.
+- A job is also a list of tests: `toTake` in `GET /api/hiring/jobs`. `?job=` on a test page keeps it, and `NextInJob` offers the next one.
+- Employers see new applications under the bell on `/employer` (`/api/hiring/notifications`, codes only).
+- Admin: `POST /api/admin/students/{code}/analysis` scores a student as the average of the best result in each test. The AI writes the text only.
+- Friends start a group discussion at any time with a room code. See the end of `contracts/peer-teaching.md`.
