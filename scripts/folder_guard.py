@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 OWNERS = (
     ("vivek/", ("frontend/",)),
     ("aditya/", ("backend/",)),
-    ("abhishek/", ("integrity/", "contracts/", "demo/", ".github/", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore")),
+    ("abhishek/", ("integrity/", "contracts/", "demo/", "scripts/", ".github/", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore")),
 )
 
 
