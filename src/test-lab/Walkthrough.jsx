@@ -51,6 +51,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
   const resumeTimer = useRef(null);
   const handlers = useRef({});
   const usingAssistant = voice === 'on' && questions < MAX_QUESTIONS;
+  const ready = voice !== 'connecting'; // the first instruction waits for voice help
 
   const elapsed = () => ((pausedAt.current || performance.now()) - openedAt.current) / 1000;
 
@@ -138,6 +139,13 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     };
   }, []);
 
+  // A slow network must not hold up the test for long.
+  useEffect(() => {
+    if (voice !== 'connecting') return undefined;
+    const timer = setTimeout(() => setVoice('off'), 12000);
+    return () => clearTimeout(timer);
+  }, [voice]);
+
   // The microphone reaches the assistant only while the answer window is open.
   useEffect(() => {
     assistant.current?.setListening(phase === 'open' && questions < MAX_QUESTIONS);
@@ -149,7 +157,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
 
   // Say the instruction, then open the answer window.
   useEffect(() => {
-    if (phase !== 'speaking') return undefined;
+    if (phase !== 'speaking' || !ready) return undefined;
     let active = true;
     log.add('step_spoken', { step: step.id });
     speak(step.prompt[lang], lang).then(() => {
@@ -160,7 +168,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
       setPhase('open');
     });
     return () => { active = false; stopSpeaking(); };
-  }, [phase, index, asked]);
+  }, [phase, index, asked, ready]);
 
   useEffect(() => {
     if (phase !== 'open') return undefined;

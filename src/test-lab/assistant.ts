@@ -62,6 +62,8 @@ export async function connectAssistant(stream: MediaStream, lang: Lang, events: 
   let playAt = 0;
   let listening = false;
   let turnDone = true;
+  // It looked up the instruction and has not spoken yet. Gemini ends a turn at that point.
+  let awaitingAnswer = false;
   let closed = false;
   let heard = '';
   let said = '';
@@ -112,6 +114,7 @@ export async function connectAssistant(stream: MediaStream, lang: Lang, events: 
             const response =
               call.name === 'get_current_instruction' ? { ...events.context(), pageLanguage: lang } : { ok: true };
             session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
+            if (call.name === 'get_current_instruction') awaitingAnswer = true;
             if (call.name === 'repeat_instruction') events.onRepeat();
             if (call.name === 'ignore_speech') events.onQuiet();
           }
@@ -127,12 +130,13 @@ export async function connectAssistant(stream: MediaStream, lang: Lang, events: 
         for (const part of content.modelTurn?.parts ?? []) {
           if (part.inlineData?.data) {
             turnDone = false;
+            awaitingAnswer = false;
             events.onAnswering();
             play(part.inlineData.data);
           }
         }
         if (content.interrupted) stopTalking();
-        if (content.turnComplete) {
+        if (content.turnComplete && !awaitingAnswer) {
           turnDone = true;
           flush();
           quietIfFinished();
