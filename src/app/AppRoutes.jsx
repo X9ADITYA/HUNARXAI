@@ -67,7 +67,6 @@ const pathTitles = [
   ['/student/attempts/:attemptId/viva', 'Viva'],
   ['/student/attempts/:attemptId/result', 'Test result'],
   ['/student/jobs', 'Jobs'],
-  ['/student/invites', 'Invites'],
   ['/employer', 'Employer jobs'],
   ['/employer/jobs/:jobId', 'Candidates'],
   ['/employer/jobs/:jobId/candidates/:candidateCode', 'Blind candidate report'],
@@ -79,8 +78,9 @@ const pathTitles = [
 
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
-  // One app with the menu beside each page (see SHOWN in App.jsx). It stays mounted between them.
-  ...['/student', '/student/tests', '/student/jobs', '/student/peer'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
+  { path: '/student/invites', element: <Navigate to="/student/applications" replace /> },
+  // One app with the menu beside each page (see PAGES in App.jsx). It stays mounted between them.
+  ...['/student', '/student/tests', '/student/jobs', '/student/applications', '/student/learn', '/student/profile', '/student/peer'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
   { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
   { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
   { path: '/login', element: pageElement('Login', LoginPage) },

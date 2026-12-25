@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCUSSION, jobFirst, nextStep, testLink } from '../tests/logic';
-import StudentProfile from './StudentProfile';
-import { Badge, RolePage, card, jobLine, primary, secondary, testName, useAction } from './common';
+import { Badge, RolePage, card, jobLine, primary, testName, useAction } from './common';
 
 const STATE = { passed: 'Earned', checking: 'Being checked', not_passed: 'Not earned yet' };
 
@@ -33,18 +32,9 @@ function Jobs({ call }) {
     <div className="space-y-4">
       <Link to="/student/tests" className={`${card} block font-bold text-[#2554E8] underline`}>See all tests and my scores</Link>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
-      {data.invites.map((invite) => (
-        <div key={invite.id} className={card}>
-          <p className="font-extrabold">Interview call: {invite.jobTitle} at {invite.company}</p>
-          {invite.status === 'pending' ? (
-            <div className="mt-2 space-y-2">
-              <p className="text-sm">If you accept, this employer can see your name, email, phone, college and resume.</p>
-              <button type="button" disabled={busy} className={primary} onClick={() => act(`/api/invites/${invite.id}/respond`, { decision: 'accept' })}>Accept</button>
-              <button type="button" disabled={busy} className={`${secondary} ml-2`} onClick={() => act(`/api/invites/${invite.id}/respond`, { decision: 'decline' })}>Decline</button>
-            </div>
-          ) : <p className="text-sm">{invite.status === 'expired' ? 'This call expired before you answered.' : `You answered: ${invite.status}`}</p>}
-        </div>
-      ))}
+      {data.invites.some((invite) => invite.status === 'pending') && (
+        <Link to="/student/applications" className={`${card} block font-bold text-[#2554E8] underline ring-2 ring-[#2554E8]`}>You have an interview call. Answer it</Link>
+      )}
       <section className={card}>
         <h2 className="mb-2 font-extrabold">My badges</h2>
         <div className="flex flex-wrap gap-2">
@@ -52,7 +42,6 @@ function Jobs({ call }) {
         </div>
         <p className="mt-2 text-xs">Green is earned, yellow is being checked. Pass a test to earn one.</p>
       </section>
-      <StudentProfile call={call} />
       {data.jobs.length === 0 && <p>No employer has an open job right now.</p>}
       {jobFirst(data.jobs, wanted).map((job) => (
         <JobCard key={job.id} job={job} data={data} busy={busy} marked={job.id === wanted}
@@ -97,7 +86,7 @@ function JobCard({ job, data, busy, marked, onApply }) {
         </div>
       )}
       {step === 'checking' && job.open && <p className="text-sm font-bold">All tests are done. You can apply as soon as they are checked.</p>}
-      {step === 'applied' && <p className="font-bold text-[#0B7A55]">Applied</p>}
+      {step === 'applied' && <p className="font-bold text-[#0B7A55]">Applied. <Link to="/student/applications" className="text-[#2554E8] underline">See the status</Link></p>}
       {step === 'apply' && <button type="button" disabled={busy} className={primary} onClick={onApply}>Apply</button>}
     </article>
   );

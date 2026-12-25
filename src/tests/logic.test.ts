@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobFirst, liveStanding, nextStep, percentOf, talkStanding, testLink } from './logic';
+import { jobFirst, liveStanding, nextOnHome, nextStep, percentOf, skillGroups, talkStanding, testLink } from './logic';
 
 describe('tests page', () => {
   it('shows the best try of a test', () => {
@@ -30,5 +30,21 @@ describe('a job as a list of tests', () => {
     expect(nextStep({ id: 'j', toTake: [], canApply: true })).toBe('apply');
     expect(nextStep({ id: 'j', toTake: ['sql-1'], applied: true })).toBe('applied');
     expect(jobFirst([{ id: 'a' }, { id: 'b' }], 'b').map((j) => j.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('skills and the next step', () => {
+  const test = (id: string, skill: string, level: number) => ({ id, skill, level, title: { en: id, hi: id } });
+  it('puts tests under their skill, in a fixed order', () => {
+    const groups = skillGroups([test('go-1', 'go', 1), test('sql-2', 'sql', 2), test('sql-1', 'sql', 1), test('python-1', 'python', 1)]);
+    expect(groups.map((g) => g.id)).toEqual(['python', 'sql', 'go', 'teaching']);
+    expect(groups[1].tests.map((t) => t.id)).toEqual(['sql-1', 'sql-2']);
+  });
+  it('finds the most useful next step', () => {
+    const job = (id: string, more = {}) => ({ id, open: true, toTake: ['sql-1'], ...more });
+    const ready = job('b', { toTake: [], canApply: true });
+    expect(nextOnHome([job('a'), ready], [{ status: 'pending' }], {})).toEqual({ kind: 'call' });
+    expect(nextOnHome([job('a'), ready], [], {})).toEqual({ kind: 'apply', job: ready });
+    expect(nextOnHome([], [], {})).toEqual({ kind: 'first' });
   });
 });

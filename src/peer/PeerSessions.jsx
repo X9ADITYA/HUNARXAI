@@ -90,8 +90,11 @@ function StartNow({ api, lang, onLang }) {
   const navigate = useNavigate();
   const [code, setCode] = useState(() => new URLSearchParams(window.location.search).get('code') ?? '');
   const [asking, setAsking] = useState(code ? 'join' : null); // 'open' or 'join', once the student has chosen
-  const [track, setTrack] = useState('web');
-  const [pace, setPace] = useState('quick');
+  const [track, setTrack] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get('track');
+    return ['web', 'data'].includes(asked) ? asked : 'python';
+  });
+  const [pace, setPace] = useState('full');
   const { busy, error, run } = useAction();
   const go = () => run(async () => {
     const room = asking === 'join' ? await api.joinRoom(code.trim(), lang) : await api.openRoom(track, pace, lang);
@@ -110,6 +113,7 @@ function StartNow({ api, lang, onLang }) {
         <form className="space-y-3" onSubmit={(e) => choose(e, 'open')}>
           <label className="block text-sm font-bold">{t.subjects}
             <select value={track} onChange={(e) => setTrack(e.target.value)} className={field}>
+              <option value="python">Python basics</option>
               <option value="web">Frontend + Backend</option>
               <option value="data">Python + SQL</option>
             </select>

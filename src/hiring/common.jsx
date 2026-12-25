@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { Award } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { loadSession } from '../auth/session';
+import { clearAdmin, loadAdmin, loadSession, saveAdmin } from '../auth/session';
 
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -50,7 +50,7 @@ export function RolePage({ role, demoUser, title, inApp, children }) {
   const Frame = inApp ? 'div' : 'main';
   const [token, setToken] = useState(() => {
     const session = loadSession();
-    return session?.user.type === role ? session.token : null;
+    return session?.user.type === role ? session.token : role === 'reviewer' ? loadAdmin() : null;
   });
   const [error, setError] = useState('');
   const call = useCallback((...args) => request(token, ...args), [token]);
@@ -71,13 +71,17 @@ export function RolePage({ role, demoUser, title, inApp, children }) {
         <h1 className="font-display text-2xl font-extrabold">{title}</h1>
         {!inApp && (
           <div className="flex gap-4 text-sm font-bold underline">
-            <Link to="/login">Account</Link>
+            {role === 'reviewer' && token
+              ? <button type="button" onClick={() => { clearAdmin(); window.location.assign('/student'); }}>Close admin</button>
+              : <Link to="/login">Account</Link>}
             <Link to="/student">Home</Link>
           </div>
         )}
       </div>
       {token ? (
         children(call)
+      ) : role === 'reviewer' ? (
+        <AdminCode onToken={(fresh) => { saveAdmin(fresh); setToken(fresh); }} />
       ) : (
         <div className="space-y-3">
           <p>This page needs {role === 'employer' ? 'an' : 'a'} {role} account.</p>
@@ -87,6 +91,25 @@ export function RolePage({ role, demoUser, title, inApp, children }) {
         </div>
       )}
     </Frame>
+  );
+}
+
+function AdminCode({ onToken }) {
+  const [code, setCode] = useState('');
+  const { busy, error, run } = useAction();
+  const open = (event) => {
+    event.preventDefault();
+    run(async () => onToken((await request('', '/api/auth/admin-code', { code })).token));
+  };
+  return (
+    <form onSubmit={open} className={`${card} max-w-sm space-y-3`}>
+      <label className="block text-sm font-bold">Admin code
+        <input type="password" value={code} onChange={(e) => setCode(e.target.value)} required maxLength={100} autoFocus autoComplete="off" className={field} />
+      </label>
+      <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : 'Open the admin panel'}</button>
+      {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
+      <p className="text-sm">Reviewers with an account can <Link to="/login" className="font-bold text-[#2554E8] underline">sign in</Link> instead.</p>
+    </form>
   );
 }
 

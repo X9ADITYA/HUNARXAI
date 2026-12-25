@@ -38,7 +38,7 @@ describe('registered app routes', () => {
   it('shows tests, jobs and the discussion start inside the app, and a running test on its own', () => {
     const page = (path) => matchRoutes(appRoutes, path).at(-1).route.element.props.children.props.children.type;
     const app = page('/student');
-    for (const path of ['/student/tests', '/student/jobs', '/student/peer']) expect(page(path)).toBe(app);
+    for (const path of ['/student/tests', '/student/jobs', '/student/applications', '/student/learn', '/student/profile', '/student/peer']) expect(page(path)).toBe(app);
     for (const path of ['/student/live-test', '/student/peer/session-1']) expect(page(path)).not.toBe(app);
   });
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectAssistant, spokenLang } from './assistant';
 import { refusal as REFUSAL } from './checks.json';
-import { MAX_REPEATS, words } from './steps';
+import { answerAtEnd, MAX_REPEATS, nearestWord, words } from './steps';
 import { ActionDemo, demoFor, StepDots, StepMoment, TimerBall } from './StepVisuals';
 import Subtitles from './Subtitles';
 import { preload, speak, stopSpeaking } from './voice';
 
-const HOLD_MS = 600;
+const SAMPLE_MS = 100; // of the mouse position, for the replay
 const RESULT_MS = 1500; // how long "Done" stays
 const NEXT_MS = 1400; // then the number of the next step
 const MAX_DOUBTS = 3; // for each step
@@ -19,12 +19,36 @@ const AFTER_MS = 800;
 const FRESH_SECONDS = 10;
 const MAX_RECONNECTS = 3;
 
-/** Every word and line can be pointed at; only the server knows which one counts. */
-function CodeView({ code }) {
+/** Where the mouse is in the code: `line` 0 is the top of the first line, `col` counts characters. */
+function placeIn(box, { clientX, clientY }) {
+  const style = getComputedStyle(box);
+  const rect = box.getBoundingClientRect();
+  const pen = (placeIn.pen ??= document.createElement('canvas').getContext('2d'));
+  pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const letter = pen.measureText('0'.repeat(50)).width / 50;
+  const round = (n) => Math.round(n * 100) / 100;
+  return {
+    line: round((clientY - rect.top - box.clientTop - parseFloat(style.paddingTop) + box.scrollTop) / parseFloat(style.lineHeight)),
+    col: round((clientX - rect.left - box.clientLeft - parseFloat(style.paddingLeft) + box.scrollLeft) / letter),
+  };
+}
+
+/** The word a mouse event means, or null outside every line. Beside a word, it is the nearest one. */
+function wordAt(code, box, { target, clientX, clientY }) {
+  const found = target.closest('[data-pos]')?.dataset.pos;
+  if (!found) return null;
+  const place = placeIn(box, { clientX, clientY });
+  const [number, column] = found.split(':');
+  const word = column ? found : nearestWord(code.split('\n')[number - 1], Number(number), place.col);
+  return word && { ...place, target: word };
+}
+
+/** Every word and line can be selected; only the server knows which one counts. */
+function CodeView({ code, selected }) {
   return code.trimEnd().split('\n').map((line, i) => (
     <div key={i} data-pos={String(i + 1)} className="code-line">
       {words(line, i + 1).map((word) => (word.pos ? (
-        <span key={word.pos} data-pos={word.pos} className="rounded hover:bg-[#2554E8]">{word.text}</span>
+        <span key={word.pos} data-pos={word.pos} className={`rounded ${selected === word.pos ? 'is-selected' : 'hover:bg-[#2554E8]'}`}>{word.text}</span>
       ) : word.text))}
     </div>
   ));
@@ -36,7 +60,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
   const from = useRef(api.progress).current;
   const [index, setIndex] = useState(() => Math.min(from.index + (from.results[from.index] ? 1 : 0), steps.length - 1));
   const [asked, setAsked] = useState(from.asked); // repeats used on this step
-  const [phase, setPhase] = useState('next'); // next | speaking | open | done | missed
+  const [phase, setPhase] = useState('next'); // next | speaking | open | done | missed | wrong
   const [results, setResults] = useState(from.results);
   const [noAudio, setNoAudio] = useState(false); // the one case where the question is written out
   const [left, setLeft] = useState(0);
@@ -47,9 +71,14 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
   const pausedTotal = useRef(0);
   const pending = useRef(null); // the answer being checked
   const openedAt = useRef(0);
-  const hold = useRef(null);
+  const [selected, setSelected] = useState(null); // the place chosen on this step, not sent yet
+  const chosen = useRef(null); // the same, for the timer
+  const under = useRef(null); // the last mouse event over the code
+  const [checking, setChecking] = useState(false); // the submitted place is being checked
+  const busy = useRef(false); // the same, at once
+  const lastTyped = useRef(from.code); // the code in the log
+  const codeBox = useRef(null);
   const lastMove = useRef(0);
-  const hovered = useRef(null); // what the pointer is on, even before the window opens
   const step = steps[index];
 
   // Voice help: connecting | on | again (reconnecting) | off (only the Repeat button is left).
@@ -106,31 +135,71 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
     resumeTimer.current = setTimeout(then, limit);
   };
 
-  const finish = (passed) => {
+  const finish = (outcome) => {
     setPhase((now) => {
       if (now !== 'open') return now;
       const seconds = Math.round(elapsed() * 10) / 10;
-      log.add(passed ? 'step_done' : 'step_missed', { step: step.id, seconds, code });
-      return passed ? 'done' : 'missed';
+      log.add(outcome === 'done' ? 'step_done' : 'step_missed', { step: step.id, seconds, code });
+      return outcome;
     });
   };
 
   // The server decides whether the action was done, and keeps the time.
   const submit = (answer) => {
+    if (answer.code !== undefined && answer.code !== lastTyped.current) {
+      lastTyped.current = answer.code;
+      log.add('typed', { step: step.id, code: answer.code });
+    }
     const paused = pausedTotal.current + (pausedAt.current ? performance.now() - pausedAt.current : 0);
     pending.current = api.answer(step.id, { ...answer, pausedSeconds: Math.round(paused / 100) / 10 })
       .then((passed) => {
         setProblem('');
-        if (!passed) return;
-        if (answer.code !== undefined) goodCode.current = answer.code;
-        finish(true);
+        if (answer.code === undefined) return passed;
+        if (!passed) return passed; // still typing
+        goodCode.current = answer.code;
+        finish('done');
+        return passed;
       })
-      .catch((error) => setProblem(`Could not reach the server: ${error.message}`));
+      .catch((error) => { setProblem(`Could not reach the server: ${error.message}`); });
     return pending.current;
   };
 
+  const select = (event) => {
+    if (phase !== 'open' || pausedAt.current || busy.current) return;
+    const place = wordAt(api.code, event.currentTarget, event);
+    if (!place) return;
+    chosen.current = place;
+    setSelected(place);
+    log.add('select', { step: step.id, ...place });
+  };
+
+  // The submitted place is the final answer, right or wrong.
+  const submitPlace = (place, auto) => {
+    busy.current = true;
+    setChecking(true);
+    return submit({ target: place.target }).then((passed) => {
+      busy.current = false;
+      setChecking(false);
+      if (passed === undefined) return; // not reached: it can be submitted again
+      log.add('pick', { step: step.id, ...place, passed, ...(auto && { auto: true }) });
+      finish(passed ? 'done' : 'wrong');
+    });
+  };
+  const canSubmit = phase === 'open' && step.kind === 'point' && !!selected && !paused && !checking;
+  const submitSelected = () => {
+    if (canSubmit && !busy.current) submitPlace(selected);
+  };
+  const onEnter = useRef(null);
+  onEnter.current = submitSelected;
+  useEffect(() => {
+    // On a button, Enter presses that button.
+    const press = (event) => { if (event.key === 'Enter' && !event.repeat && !event.target.closest?.('button, textarea')) onEnter.current(); };
+    window.addEventListener('keydown', press);
+    return () => window.removeEventListener('keydown', press);
+  }, []);
+
   const repeat = () => {
-    if (phase !== 'open' || asked >= MAX_REPEATS) return;
+    if (phase !== 'open' || checking || asked >= MAX_REPEATS) return;
     log.add('repeat', { step: step.id });
     setAsked(asked + 1);
     setPhase('speaking');
@@ -160,7 +229,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
     pause(WAIT_MS, noAnswer);
   };
   const askDoubt = () => {
-    if (phase !== 'open' || !usingAssistant) return;
+    if (phase !== 'open' || checking || !usingAssistant) return;
     if (refusing.current) stopSpeaking();
     answering.current = false;
     setNotice('');
@@ -304,6 +373,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
         pending.current = null;
         setProblem('');
         setLeft(step.seconds);
+        log.add('step_open', { step: step.id });
         setPhase('open');
       })
       .catch((error) => {
@@ -322,19 +392,17 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
       setLeft(Math.max(0, Math.ceil(remaining)));
       if (remaining > 0) return;
       clearInterval(timer);
-      // Send what is typed now, and let an answer already on its way arrive first.
-      const last = step.kind === 'edit' ? submit({ code: codeRef.current }) : pending.current;
-      Promise.resolve(last).finally(() => finish(false));
+      // Send what is typed or chosen now, and let an answer already on its way arrive first.
+      let last = pending.current;
+      if (step.kind === 'edit') last = submit({ code: codeRef.current });
+      else if (!busy.current) {
+        const place = answerAtEnd(chosen.current, under.current && wordAt(api.code, under.current.box, under.current));
+        last = place && submitPlace(place, true);
+      }
+      Promise.resolve(last).finally(() => finish('missed'));
     }, 200);
     return () => clearInterval(timer);
   }, [phase, index, asked]);
-
-  // The pointer may already be resting on a word when the window opens, or when a doubt ends.
-  useEffect(() => {
-    if (phase !== 'open' || paused || step.kind !== 'point' || !hovered.current) return undefined;
-    const timer = setTimeout(() => submit({ target: hovered.current }), HOLD_MS);
-    return () => clearTimeout(timer);
-  }, [phase, index, asked, paused]);
 
   // An edit is checked once typing has paused.
   useEffect(() => {
@@ -350,8 +418,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
       const timer = setTimeout(() => setPhase('speaking'), NEXT_MS);
       return () => clearTimeout(timer);
     }
-    if (phase !== 'done' && phase !== 'missed') return undefined;
-    clearTimeout(hold.current);
+    if (phase !== 'done' && phase !== 'missed' && phase !== 'wrong') return undefined;
     setResults((all) => all.map((result, i) => (i === index ? phase : result)));
     const timer = setTimeout(() => {
       if (index + 1 === steps.length) return onDone();
@@ -361,27 +428,25 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
       setIndex(index + 1);
       setAsked(0);
       setQuestions(0);
+      chosen.current = null;
+      setSelected(null);
       setPhase('next');
     }, RESULT_MS);
     return () => clearTimeout(timer);
   }, [phase, ready]);
 
-  const pointAt = (pos) => {
-    if (pos === hovered.current) return;
-    hovered.current = pos;
-    clearTimeout(hold.current);
-    // Nothing counts while the timer is paused for a doubt.
-    if (!pos || phase !== 'open' || pausedAt.current || step.kind !== 'point') return;
-    hold.current = setTimeout(() => submit({ target: pos }), HOLD_MS);
-  };
+  // Resting on a word answers nothing by itself; it is only looked at when the time is up.
+  const rest = ({ target, clientX, clientY, currentTarget }) => { under.current = { target, clientX, clientY, box: currentTarget }; };
 
   const track = (event) => {
-    if (performance.now() - lastMove.current < 200) return;
+    if (performance.now() - lastMove.current < SAMPLE_MS) return;
     lastMove.current = performance.now();
     const box = event.currentTarget.getBoundingClientRect();
+    const code = codeBox.current.contains(event.target) && codeBox.current.querySelector('.code');
     log.add('pointer', {
       x: Math.round(((event.clientX - box.left) / box.width) * 1000) / 1000,
       y: Math.round(((event.clientY - box.top) / box.height) * 1000) / 1000,
+      ...(code && placeIn(code, event)),
     });
   };
 
@@ -393,13 +458,13 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
         <StepDots index={index} results={results} />
         <TimerBall phase={phase} left={left} total={step.seconds} paused={paused} talk={talk} />
         <div className="flex items-center justify-end gap-3">
-          <button type="button" onClick={repeat} disabled={phase !== 'open' || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
+          <button type="button" onClick={repeat} disabled={phase !== 'open' || checking || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
             Hear it again ({MAX_REPEATS - asked})
           </button>
           {camera}
         </div>
       </div>
-      <div className="code-box">
+      <div ref={codeBox} className="code-box">
         {editing ? (
           <textarea
             value={code}
@@ -420,10 +485,12 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
           />
         ) : (
           <pre
-            onPointerOver={(e) => pointAt(e.target.closest('[data-pos]')?.dataset.pos ?? null)}
-            onPointerLeave={() => pointAt(null)}
-            className="code select-none">
-            <CodeView code={api.code} />
+            onClick={select}
+            onPointerOver={rest}
+            onPointerMove={rest}
+            onPointerLeave={() => { under.current = null; }}
+            className={`code select-none ${phase === 'open' ? 'cursor-pointer' : ''}`}>
+            <CodeView code={api.code} selected={selected?.target} />
           </pre>
         )}
         {paused && <div className="doubt-cover" />}
@@ -453,12 +520,16 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
             ) : talk === 'thinking' ? (
               <span role="status" className="font-bold text-[#2554E8]">{hi ? 'सोच रही हूँ…' : 'Thinking…'}</span>
             ) : (
-              <button type="button" onClick={askDoubt} disabled={phase !== 'open' || !usingAssistant} className="ask-button">
+              <button type="button" onClick={askDoubt} disabled={phase !== 'open' || checking || !usingAssistant} className="ask-button">
                 🎤 {talk === 'answering' ? (hi ? 'रोककर फिर पूछिए' : 'Stop and ask again') : (hi ? 'सवाल पूछिए' : 'Ask a doubt')} ({MAX_DOUBTS - questions})
               </button>
             )}
           </div>
-          {step.cue ? <span className="cue">{step.cue}</span> : <span />}
+          {editing ? (step.cue ? <span className="cue">{step.cue}</span> : <span />) : (
+            <button type="button" onClick={submitSelected} disabled={!canSubmit} className="submit-answer">
+              {checking ? (hi ? 'जाँच रहे हैं…' : 'Checking…') : (hi ? 'जवाब जमा करें' : 'Submit answer')}
+            </button>
+          )}
         </>)}
       </div>
       <p className="text-center text-sm opacity-70">
