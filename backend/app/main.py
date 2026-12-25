@@ -10,7 +10,7 @@ import uuid
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from PIL import Image, UnidentifiedImageError
 
 from sqlalchemy import select, func
@@ -61,9 +61,10 @@ from app.schemas import (
     InviteRequest,
     InviteRespondRequest,
     OutcomeRequest,
+    ReviewDecisionRequest,
 )
 from app.clock import utc_now
-from app.status import set_attempt_status
+from app.status import set_attempt_status, set_review_decision_status
 from app.task_queue import enqueue_task, process_one_task
 from app.identity_vault import hide_identity_for_candidate, resume_ranks, revealed_identity
 
@@ -1798,3 +1799,280 @@ async def upload_snapshot(
     event.snapshot_id = snapshot_id
     db.commit()
     return {"snapshotId": snapshot_id}
+
+
+def _review_detail(db: Session, review: Review) -> dict:
+    attempt = db.get(Attempt, review.attempt_id)
+    if attempt is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+    flags = db.scalars(
+        select(Flag).where(Flag.attempt_id == attempt.id).order_by(Flag.id)
+    ).all()
+    events = db.scalars(
+        select(Event)
+        .where(Event.attempt_id == attempt.id)
+        .order_by(Event.received_at, Event.id)
+    ).all()
+    score = db.scalar(select(Score).where(Score.attempt_id == attempt.id))
+    question_scores = {
+        item.get("questionId"): item
+        for item in (score.question_scores if score is not None else [])
+        if isinstance(item, dict)
+    }
+    levels = {
+        level.number: level
+        for level in db.scalars(
+            select(AttemptLevel)
+            .where(AttemptLevel.attempt_id == attempt.id)
+            .order_by(AttemptLevel.number)
+        ).all()
+    }
+    questions = {
+        question["id"]: question
+        for level in levels.values()
+        for question in level.public.get("questions", [])
+    }
+
+    work = []
+    submissions = db.scalars(
+        select(LevelSubmission)
+        .where(LevelSubmission.attempt_id == attempt.id)
+        .order_by(LevelSubmission.submitted_at, LevelSubmission.id)
+    ).all()
+    for submission in submissions:
+        for question_id, code in submission.answers.items():
+            question = questions.get(question_id, {})
+            question_score = question_scores.get(question_id, {})
+            prompt = question.get("prompt", {"en": "", "hi": ""})
+            work.append(
+                {
+                    "level": submission.level_number,
+                    "questionId": question_id,
+                    "prompt": prompt,
+                    "code": code,
+                    "score": question_score.get("score", 0),
+                    "max": question_score.get("max", question.get("points", 0)),
+                    "late": False,
+                    "submittedAt": submission.submitted_at.isoformat().replace("+00:00", "Z"),
+                }
+            )
+
+    late_answers = db.scalars(
+        select(LateAnswer)
+        .where(LateAnswer.attempt_id == attempt.id)
+        .order_by(LateAnswer.submitted_at, LateAnswer.id)
+    ).all()
+    for late_answer in late_answers:
+        for question_id, code in late_answer.answers.items():
+            question = questions.get(question_id, {})
+            question_score = question_scores.get(question_id, {})
+            prompt = question.get("prompt", {"en": "", "hi": ""})
+            work.append(
+                {
+                    "level": late_answer.level_number,
+                    "questionId": question_id,
+                    "prompt": prompt,
+                    "code": code,
+                    "score": question_score.get("score", 0),
+                    "max": question_score.get("max", question.get("points", 0)),
+                    "late": True,
+                    "submittedAt": late_answer.submitted_at.isoformat().replace("+00:00", "Z"),
+                }
+            )
+
+    viva = db.scalar(select(Viva).where(Viva.attempt_id == attempt.id))
+    viva_detail = None
+    if viva is not None:
+        answer_by_question = {
+            answer.question_id: answer
+            for answer in db.scalars(
+                select(VivaAnswer).where(VivaAnswer.viva_id == viva.id)
+            ).all()
+        }
+        viva_questions = []
+        for question in viva.questions or []:
+            answer = answer_by_question.get(question["id"])
+            viva_questions.append(
+                {
+                    "id": question["id"],
+                    "text": question.get("text", {"en": "", "hi": ""}),
+                    "seconds": question.get("seconds"),
+                    "answered": answer is not None,
+                    "answer": answer.text if answer is not None else None,
+                    "mode": answer.mode if answer is not None else None,
+                }
+            )
+        viva_detail = {
+            "status": viva.status,
+            "questions": viva_questions,
+            "change": viva.change,
+            "changeCode": viva.change_code,
+            "changePassed": score.change_passed if score is not None else None,
+        }
+
+    decisions = db.scalars(
+        select(ReviewDecision)
+        .where(ReviewDecision.review_id == review.id)
+        .order_by(ReviewDecision.at, ReviewDecision.id)
+    ).all()
+    return {
+        "id": review.id,
+        "candidateCode": db.get(User, attempt.user_id).candidate_code,
+        "status": review.status,
+        "flags": [
+            {
+                "code": flag.code,
+                "severity": flag.severity,
+                "reason": flag.reason,
+                "evidence": flag.evidence,
+            }
+            for flag in flags
+        ],
+        "events": [
+            {
+                "clientId": str(event.client_id),
+                "type": event.type,
+                "at": event.phone_at.isoformat().replace("+00:00", "Z"),
+                "level": event.level,
+                "details": event.details,
+                "snapshotId": event.snapshot_id,
+            }
+            for event in events
+        ],
+        "work": work,
+        "viva": viva_detail,
+        "decisions": [
+            {
+                "decision": decision.decision,
+                "reason": decision.reason,
+                "reviewerId": decision.reviewer_id,
+                "at": decision.at.isoformat().replace("+00:00", "Z"),
+            }
+            for decision in decisions
+        ],
+    }
+
+
+@app.get("/api/reviews")
+def list_reviews(
+    status: str | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"reviewer"})
+    flag_count = (
+        select(func.count(Flag.id))
+        .where(Flag.attempt_id == Review.attempt_id)
+        .scalar_subquery()
+    )
+    query = (
+        select(Review, Attempt, User, flag_count)
+        .join(Attempt, Attempt.id == Review.attempt_id)
+        .join(User, User.id == Attempt.user_id)
+        .order_by(Review.created_at, Review.id)
+    )
+    if status is not None:
+        query = query.where(Review.status == status)
+
+    return [
+        {
+            "id": review.id,
+            "candidateCode": candidate.candidate_code,
+            "roleId": attempt.role_id,
+            "createdAt": review.created_at.isoformat().replace("+00:00", "Z"),
+            "flagCount": count,
+            "status": review.status,
+        }
+        for review, attempt, candidate, count in db.execute(query).all()
+    ]
+
+
+@app.get("/api/reviews/{review_id}")
+def get_review(
+    review_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"reviewer"})
+    review = db.get(Review, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return _review_detail(db, review)
+
+
+@app.get("/api/reviews/{review_id}/snapshots/{snapshot_id}")
+def get_review_snapshot(
+    review_id: str,
+    snapshot_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"reviewer"})
+    snapshot = db.scalar(
+        select(Snapshot)
+        .join(Review, Review.attempt_id == Snapshot.attempt_id)
+        .where(Review.id == review_id, Snapshot.id == snapshot_id)
+    )
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return Response(
+        content=snapshot.content,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
+
+@app.post("/api/reviews/{review_id}/decision")
+def decide_review(
+    review_id: str,
+    payload: ReviewDecisionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"reviewer"})
+    review = db.scalar(
+        select(Review).where(Review.id == review_id).with_for_update()
+    )
+    if review is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    attempt = db.scalar(
+        select(Attempt).where(Attempt.id == review.attempt_id).with_for_update()
+    )
+    if attempt is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if review.status != "pending" or attempt.status != "under_review":
+        return api_error("WRONG_STATE", "This review has already been decided.")
+
+    score = db.scalar(select(Score).where(Score.attempt_id == attempt.id))
+    if payload.decision == "clear" and score is None:
+        return api_error("WRONG_STATE", "The attempt score is not available.")
+    old_status = attempt.status
+    new_status = set_review_decision_status(
+        attempt,
+        payload.decision,
+        score.total if score is not None else None,
+    )
+    review.status = {
+        "clear": "cleared",
+        "reject": "rejected",
+        "retest": "retest",
+    }[payload.decision]
+    db.add(
+        ReviewDecision(
+            id=f"decision_{uuid.uuid4().hex}",
+            review_id=review.id,
+            reviewer_id=user.id,
+            decision=payload.decision,
+            reason=payload.reason,
+            old_status=old_status,
+            new_status=new_status,
+            at=utc_now(),
+        )
+    )
+    db.commit()
+    return _review_detail(db, review)
