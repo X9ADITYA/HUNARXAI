@@ -79,3 +79,33 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+
+  # Builds the two server images and starts them together, set up like the public website.
+  images:
+    runs-on: ubuntu-latest
+    env:
+      SERVICE_KEY: made-up-key-for-ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -f deploy/backend.Dockerfile -t backend .
+      - run: docker build -q -f deploy/integrity.Dockerfile -t integrity .
+      - name: Start everything
+        run: |
+          docker network create app
+          docker run -d --name db --network app -e POSTGRES_PASSWORD=made-up -e POSTGRES_DB=hunarx postgres:16
+          docker run -d --name integrity --network app -e HOST=0.0.0.0 -e SERVICE_KEY integrity
+          for i in $(seq 30); do docker exec db pg_isready -h localhost && break; sleep 1; done
+          docker run -d --name backend --network app -p 8000:8000 -v uploads:/data -e SERVICE_KEY \
+            -e DATABASE_URL=postgresql://postgres:made-up@db:5432/hunarx -e JWT_SECRET=made-up-secret-that-is-long-enough \
+            -e INTEGRITY_URL=http://integrity:8100 -e FRONTEND_ORIGIN=https://hunarx.example.com -e DEMO_LOGIN=student backend
+          for i in $(seq 40); do curl -s localhost:8000/health && break; sleep 1; done
+      - name: A test can be started, and nobody is a demo reviewer
+        run: |
+          login() { curl -s -X POST localhost:8000/api/auth/demo-login -H 'Content-Type: application/json' -d "{\"userId\":\"$1\"}"; }
+          login reviewer-1 | grep UNAUTHENTICATED
+          TOKEN=$(login student-a | jq -r .token)
+          curl -sf -X POST localhost:8000/api/live-tests -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' -d '{"lang":"en","consent":true}' | jq -e '.steps | length == 4'
+          docker exec backend sh -c 'touch /data/x'
+      - if: failure()
+        run: docker logs backend; docker logs integrity

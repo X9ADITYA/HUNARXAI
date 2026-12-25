@@ -372,6 +372,8 @@ def demo_login(
     user = db.get(User, payload.userId)
     if user is None:
         return api_error("UNAUTHENTICATED", "This user is not a seeded demo user.")
+    if not get_settings().allows_demo(user.type):
+        return api_error("UNAUTHENTICATED", "The demo login is off here. Sign in with your account.")
     return {
         "token": create_token(user),
         "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
