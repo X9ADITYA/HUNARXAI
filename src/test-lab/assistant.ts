@@ -4,13 +4,13 @@ import { PCM_WORKLET } from './pcm';
 import { loudness } from './voice';
 
 export type AssistantEvents = {
-  /** Someone is making a speech-like sound; the words arrive about a second later. */
-  onSound: () => void;
+  /** How loud the microphone is while a question is recorded, 0 to 1. */
+  onLevel: (level: number) => void;
   /** The student started saying something. */
   onHeard: (text: string) => void;
   /** The assistant began speaking an answer. */
   onAnswering: () => void;
-  /** It finished (or decided the speech was not for it). */
+  /** The answer has been heard to its end. */
   onQuiet: () => void;
   onTranscript: (who: 'student' | 'assistant', text: string) => void;
   /** The answer so far, while it is still being spoken. */
@@ -23,9 +23,10 @@ export type AssistantEvents = {
 };
 
 export type Assistant = {
-  /** Without this it explains the step it last looked up, not the current one. */
-  setInstruction: (text: string) => void;
-  setListening: (on: boolean) => void;
+  /** Starts sending the microphone. The instruction is told each time, or it would explain an earlier step. */
+  startQuestion: (instruction: string) => void;
+  /** The question is complete: now it answers. */
+  sendQuestion: () => void;
   stopTalking: () => void;
   /** How much of the answer has been heard so far, 0 to 1, to time the subtitles. */
   spokenShare: () => number;
@@ -54,7 +55,7 @@ const GIVEAWAYS = [
   /\b(bracket|brackets|parenthesis|parentheses|colon|indentation|def|keyword is)\b/i,
   /\bline (number )?(\d+|one|two|three|four|five|six)\b/i,
   /\b(first|second|third|fourth|last) line\b/i,
-  /\b(next to|right after|just after|near|beside|inside) the\b/i,
+  /\b(next to|right after|just after|near|beside) the\b/i,
   /कोष्ठक|ब्रैकेट|पहली लाइन|दूसरी लाइन|तीसरी लाइन|आखिरी लाइन|नाम के (पास|बाद|साथ|आगे)/,
 ];
 
@@ -69,7 +70,9 @@ export function spokenLang(text: string): Lang {
 export function givesAway(answer: string, instruction: string): boolean {
   return GIVEAWAYS.some((pattern) => {
     const found = answer.match(pattern);
-    return !!found && !instruction.toLowerCase().includes(found[0].toLowerCase());
+    // An instruction about "brackets" may be explained with "parentheses".
+    const same = (text: string) => text.toLowerCase().replace(/parenthes[ie]s|brackets?/g, 'bracket');
+    return !!found && !same(instruction).includes(same(found[0]));
   });
 }
 
@@ -152,16 +155,13 @@ export async function connectAssistant(
               call.name === 'get_current_instruction' ? events.context() : { ok: true };
             session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
             if (call.name === 'get_current_instruction') awaitingAnswer = true;
-            if (call.name === 'ignore_speech') events.onQuiet();
           }
         }
         const content = message.serverContent;
         if (!content) return;
         if (content.inputTranscription?.text) {
           heard += content.inputTranscription.text;
-          dropping = false;
-          turnDone = false;
-          events.onHeard(heard.trim());
+          if (!dropping) events.onHeard(heard.trim());
         }
         if (content.outputTranscription?.text && !dropping) {
           said += content.outputTranscription.text;
@@ -226,53 +226,43 @@ export async function connectAssistant(
   await microphone.audioWorklet.addModule(url);
   URL.revokeObjectURL(url);
   const node = new AudioWorkletNode(microphone, 'pcm');
-  let room = 0.01; // how loud this room is when nobody speaks
-  let loud = 0;
   const send = (data: Int16Array) => session.sendRealtimeInput({
     audio: { data: toBase64(new Uint8Array(data.buffer as ArrayBuffer)), mimeType: 'audio/pcm;rate=16000' },
   });
-  // The last 5 seconds before listening starts: students also ask while the question is being read out.
-  let early: { data: Int16Array; level: number }[] = [];
   node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
-    if (closed) return;
-    const level = loudness(data);
-    if (!listening) {
-      early = [...early, { data, level }].slice(-50);
-      return;
-    }
-    if (level > Math.max(0.015, room * 3)) {
-      if (++loud >= 3) events.onSound();
-    } else {
-      loud = 0;
-      room = room * 0.95 + level * 0.05;
-    }
+    if (closed || !listening) return;
     send(data);
+    events.onLevel(Math.min(1, loudness(data) * 12));
   };
   microphone.createMediaStreamSource(stream).connect(node);
 
   return {
-    setInstruction(text) {
+    startQuestion(text) {
+      if (closed || listening) return;
+      stopTalking();
+      flush();
       instruction = text;
-      if (closed) return;
+      dropping = false;
+      awaitingAnswer = false;
       session.sendClientContent({
         turns: [{ role: 'user', parts: [{ text: `[The test moved on. The instruction is now: "${text}"]` }] }],
         turnComplete: false,
       });
+      session.sendRealtimeInput({ activityStart: {} });
+      listening = true;
     },
-    setListening(on) {
-      if (listening && !on && !closed) session.sendRealtimeInput({ audioStreamEnd: true });
-      if (on && !listening && !closed) {
-        const isLoud = ({ level }: { level: number }) => level > Math.max(0.015, room * 3);
-        if (early.filter(isLoud).length >= 4) {
-          early.slice(Math.max(0, early.findIndex(isLoud) - 2)).forEach(({ data }) => send(data));
-          events.onSound();
-        }
-        early = [];
-        dropping = false;
-      }
-      listening = on;
+    sendQuestion() {
+      if (closed || !listening) return;
+      listening = false;
+      turnDone = false;
+      session.sendRealtimeInput({ activityEnd: {} });
     },
     stopTalking() {
+      if (listening) {
+        listening = false;
+        turnDone = false;
+        session.sendRealtimeInput({ activityEnd: {} });
+      }
       dropping = !turnDone;
       flush();
       stopTalking();

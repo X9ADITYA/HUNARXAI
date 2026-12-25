@@ -169,7 +169,7 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Point or type before the timer ends. You can hear each one again 3 times, and ask up to 8 questions about what an instruction means.</p>
+          <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Point or type before the timer ends. You can hear each one again 3 times, and ask up to 3 doubts about each one: press “Ask a doubt”, speak, then press “Send”. The timer is paused meanwhile.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
             Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google and Sarvam AI, so it can be understood and answered.
           </p>

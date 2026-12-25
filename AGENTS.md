@@ -372,7 +372,8 @@ Note: the frontend is at the repository root, not in `/frontend`.
 - The sentence read aloud before a test: Sarvam (`SARVAM_API_KEY`), or Gemini without it (`integrity/hearing.py`).
 - After an answer the student gets at least 10 seconds, or the whole step if it is shorter.
 - The helper may only explain what an instruction means. It never gets the code, its rules are in `integrity/live.py`, and the page cuts off answers that slip (`givesAway` in `src/test-lab/assistant.ts`). After changing the rules, ask it trick questions on every model in `MODELS`.
-- The page tells the helper each new instruction (`setInstruction`); otherwise it explains the previous step.
+- Doubts are asked with a button (`startQuestion`, `sendQuestion`), not by listening all the time. The page sends the current instruction with each one; otherwise the helper explains an earlier step. The code is locked meanwhile.
+- Steps only go forward: `api.progress` keeps the place if the page is redrawn, and the server closes a step once a later one has started.
 - The question is only spoken. The page shows the kind of action (`demoFor` in `src/test-lab/StepVisuals.jsx`, never where the answer is) and `cue` from `integrity/livetest.py`, for a word that must be typed exactly. The question is written out only if its recording is missing.
 
 ## 14. Peer teaching test and admin panel (added 25 Dec 2026)

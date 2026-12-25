@@ -48,6 +48,8 @@ export async function startLiveTest(lang: Lang, testId = 'python-1') {
   const root = `/api/live-tests/${test.id}`;
   return {
     ...test,
+    /** Where the student is. Kept here so a redrawn page goes on from the same step, never back to the first. */
+    progress: { index: 0, asked: 0, questions: 0, code: test.code, results: test.steps.map(() => null as string | null) },
     open: (stepId: string) => retry(() => post(`${root}/steps/${stepId}/open`), 2),
     answer: async (stepId: string, body: { target?: string; code?: string; pausedSeconds: number }): Promise<boolean> =>
       (await retry(() => post(`${root}/steps/${stepId}/answer`, body), 2, 500)).passed,

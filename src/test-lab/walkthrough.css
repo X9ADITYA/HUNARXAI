@@ -45,6 +45,15 @@
 .subtitles span { animation: word-in .18s ease-out; }
 @keyframes word-in { from { opacity: 0; } }
 
+/* Asking a doubt. The code cannot be used while the timer is paused for it. */
+.doubt-cover { position: absolute; inset: 0; background: rgb(13 20 41 / .55); }
+.ask-button { min-height: 3rem; border-radius: 999px; padding: 0 1.5rem; font-size: 1.05rem; font-weight: 800; color: #fff; background: #2554e8; box-shadow: 0 6px 18px rgb(37 84 232 / .35); }
+.ask-button:disabled { opacity: .4; box-shadow: none; }
+.ask-button.is-recording { background: #d94618; animation: recording 1.4s ease-out infinite; }
+@keyframes recording { from { box-shadow: 0 0 0 0 rgb(217 70 24 / .5); } to { box-shadow: 0 0 0 16px rgb(217 70 24 / 0); } }
+.level { display: inline-flex; align-items: center; gap: 4px; height: 2.25rem; }
+.level i { width: 6px; height: 100%; border-radius: 3px; background: #d94618; transition: transform .1s; }
+
 /* Every demo is one 4-second loop: the mouse arrives by 35%, acts, and rests. */
 .demo { width: 16rem; flex: none; }
 .demo-card { fill: #0d1429; }

@@ -143,6 +143,9 @@ def open_step(live_test_id: TestId, step_id: StepId, db: Session = Depends(get_d
     state = test.steps.get(step_id, {"opens": 0, "passed": False})
     if state["passed"] or state["opens"] >= MAX_OPENS:
         return api_error("WRONG_STATE", "This step cannot be started again.")
+    order = [item["id"] for item in test.public["steps"]]
+    if any(later in test.steps for later in order[order.index(step_id) + 1:]):
+        return api_error("WRONG_STATE", "A later step has started, so this one is closed.")
     state = {**state, "opens": state["opens"] + 1, "openedAt": utc_now().isoformat()}
     test.steps = {**test.steps, step_id: state}
     db.commit()
