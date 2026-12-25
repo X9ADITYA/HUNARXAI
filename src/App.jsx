@@ -4,8 +4,8 @@
  */
 
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { signOutFirebase } from './auth/firebase';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { firebaseReady, signOutFirebase } from './auth/firebase';
 import { clearSession, loadSession } from './auth/session';
 import { Sidebar } from './components/Sidebar';
 import { TopWorkspaceBar } from './components/TopWorkspaceBar';
@@ -33,6 +33,7 @@ function loadStored(key, fallback) {
 
 export default function App() {
   const path = useLocation().pathname.replace(/\/+$/, '');
+  const navigate = useNavigate();
   const Page = PAGES[path];
   const [darkMode, setDarkMode] = useState(() => loadStored('benchwork_v2_dark', false) === true);
   const [lang, setLang] = useState(() => (loadStored('benchwork_v2_lang', 'en') === 'hi' ? 'hi' : 'en'));
@@ -53,6 +54,7 @@ export default function App() {
     clearSession();
     setSession(null);
     signOutFirebase().catch(() => {});
+    if (firebaseReady) navigate('/login');
   };
 
   return (
