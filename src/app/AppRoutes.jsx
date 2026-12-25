@@ -8,6 +8,10 @@ const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
 const StudentJobs = lazy(() => import('../hiring/StudentJobs.jsx'));
 const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
 const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
+const PeerSessions = lazy(() => import('../peer/PeerSessions.jsx'));
+const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
+const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
+const AdminPage = lazy(() => import('../admin/AdminPage.jsx'));
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false };
@@ -45,13 +49,13 @@ function RouteFrame({ children }) {
   return <RouteErrorBoundary key={pathname}>{children}</RouteErrorBoundary>;
 }
 
-function pageElement(title, ComponentToRender = RoutePlaceholder, props = {}) {
+function pageElement(title, ComponentToRender = RoutePlaceholder, props = {}, Frame = RouteFrame) {
   return (
-    <RouteFrame>
+    <Frame>
       <Suspense fallback={<div className="p-8 text-center" role="status">Loading…</div>}>
         <ComponentToRender title={title} {...props} />
       </Suspense>
-    </RouteFrame>
+    </Frame>
   );
 }
 
@@ -85,6 +89,11 @@ export const appRoutes = [
   },
   { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
+  { path: '/student/peer', element: pageElement('Peer teaching test', PeerSessions) },
+  { path: '/student/peer/:sessionId', element: pageElement('Peer teaching room', PeerRoom) },
+  // Kept mounted between the list and a student, so the search and the demo account stay.
+  ...['/admin', '/admin/students/:candidateCode'].map((path) => ({ path, element: pageElement('Students', AdminPage, {}, RouteErrorBoundary) })),
+  { path: '/reviewer/peer', element: pageElement('Peer teaching sessions', ReviewerPeer) },
   ...pathTitles
     .filter(([path]) => !['/student', '/login', '/student/jobs', '/employer', '/reviewer'].includes(path))
     .map(([path, title]) => ({ path, element: pageElement(title) })),
@@ -117,7 +126,7 @@ export default function AppRoutes() {
     };
   }, []);
 
-  const onTestOrVivaPage = /^\/student\/(?:live-test|attempts\/[^/]+(?:\/viva)?)$/.test(
+  const onTestOrVivaPage = /^\/student\/(?:live-test|peer\/[^/]+|attempts\/[^/]+(?:\/viva)?)$/.test(
     location.pathname
   );
 

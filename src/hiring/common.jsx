@@ -16,7 +16,7 @@ export async function request(token, path, body) {
     const failure = await reply.json().catch(() => null);
     throw new Error(failure?.error?.message ?? `Request failed (${reply.status})`);
   }
-  return reply.headers.get('content-type')?.startsWith('video/') ? reply.blob() : reply.json();
+  return /^(video|audio)\//.test(reply.headers.get('content-type') ?? '') ? reply.blob() : reply.json();
 }
 
 export const card = 'rounded-2xl border border-[#DDE5FA] bg-white p-4 text-[#1B2559]';

@@ -1,15 +1,17 @@
 import secrets
 import time
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import config
 import hearing
 import judge0
 import live
 import livetest
+import peer
 import review
 import runner
 import scoring
@@ -181,6 +183,78 @@ def live_suggest(request: SuggestRequest):
 @app.post("/integrity/live/check", dependencies=[Depends(require_key)])
 def live_check(request: LiveCheckRequest):
     return {"passed": livetest.check(request.private, request.stepId, request.answer)}
+
+
+class PeerChallengesRequest(BaseModel):
+    track: Literal["web", "data"]
+    seed: str
+    ai: bool
+
+
+class PeerTranscribeRequest(BaseModel):
+    audio: str
+    mimeType: str
+    lang: str
+
+
+class PeerKeyPoint(BaseModel):
+    id: str
+    text: str
+
+
+class PeerPrivate(BaseModel):
+    keyPoints: list[PeerKeyPoint]
+    question: dict[str, str]
+
+
+class PeerChallenge(BaseModel):
+    public: dict
+    private: PeerPrivate
+
+
+class PeerQuestionRequest(BaseModel):
+    kind: Literal["teach", "explain"]
+    challenge: PeerChallenge
+    transcript: str
+
+
+class PeerPart(BaseModel):
+    kind: Literal["teach", "answer_doubts", "ask", "explain", "answer"]
+    round: Literal[1, 2]
+    topic: int = Field(ge=0, le=3)
+    question: str | dict | None = None
+    text: str | None = ""
+
+
+class PeerStudent(BaseModel):
+    slot: int
+    parts: list[PeerPart]
+
+
+class PeerReportRequest(BaseModel):
+    challenges: list[PeerChallenge] = Field(min_length=4, max_length=4)
+    students: list[PeerStudent]
+
+
+@app.post("/integrity/peer/challenges", dependencies=[Depends(require_key)])
+def peer_challenges(request: PeerChallengesRequest):
+    return peer.challenges(request.track, request.seed, request.ai)
+
+
+@app.post("/integrity/peer/transcribe", dependencies=[Depends(require_key)])
+def peer_transcribe(request: PeerTranscribeRequest):
+    return hearing.transcribe(request.audio, request.lang, request.mimeType, mixed=True)
+
+
+@app.post("/integrity/peer/question", dependencies=[Depends(require_key)])
+def peer_question(request: PeerQuestionRequest):
+    return peer.question(request.kind, request.challenge.model_dump(), request.transcript)
+
+
+@app.post("/integrity/peer/report", dependencies=[Depends(require_key)])
+def peer_report(request: PeerReportRequest):
+    data = request.model_dump()
+    return peer.report(data["challenges"], data["students"])
 
 
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])

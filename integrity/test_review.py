@@ -1,3 +1,4 @@
+import httpx
 import livetest
 import review
 
@@ -26,3 +27,22 @@ def test_suggestions_work_without_ai(monkeypatch):
     monkeypatch.setattr(review, "_ask", lambda parts, models, timeout: {})
     reply = review.suggest("Junior Data Analyst", "Make sales reports", livetest.catalog())
     assert reply["source"] == "keywords" and "sql-1" in reply["tests"]
+
+
+def test_sarvam_answers_first_and_gemini_is_the_backup(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "s")
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    asked = []
+
+    def post(url, **kwargs):
+        asked.append(url)
+        request = httpx.Request("POST", url)
+        if "sarvam" in url:
+            return httpx.Response(status, json={"choices": [{"message": {"content": '{"from": "sarvam"}'}}]}, request=request)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"from": "gemini"}'}]}}]}, request=request)
+
+    monkeypatch.setattr(httpx, "post", post)
+    for status, source, calls in ((200, "sarvam", 1), (402, "gemini", 2)):
+        asked.clear()
+        assert review._ask([{"text": "x"}], (review.SARVAM_CHAT, *review.QUICK), 5) == {"from": source}
+        assert len(asked) == calls

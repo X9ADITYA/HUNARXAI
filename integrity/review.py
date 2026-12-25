@@ -12,6 +12,8 @@ import config
 MAX_VIDEO_BASE64 = 19_000_000
 QUICK = ("gemini-3.5-flash-lite", "gemini-3.5-flash")  # the employer is waiting
 CAREFUL = ("gemini-3.5-flash", "gemini-3.5-flash-lite")  # runs in the background
+SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
+SARVAM_CHAT = "sarvam-105b"
 FLAG_CODES = {
     "OTHER_PERSON": {"en": "Another person appears or helps.", "hi": "कोई दूसरा व्यक्ति दिखता है या मदद करता है।"},
     "PHONE_OR_DEVICE": {"en": "A phone or second device is being used.", "hi": "फ़ोन या दूसरा उपकरण इस्तेमाल हो रहा है।"},
@@ -48,24 +50,38 @@ def rules(events: list) -> list:
     return flags
 
 
-def _ask(parts: list, models: tuple, timeout: float) -> dict:
-    """One JSON reply from Gemini, or {} if none of the models gives one.
+def _send(model: str, parts: list, timeout: float) -> str:
+    """The reply text of one model. Sarvam's chat models take text only."""
+    if model.startswith("sarvam"):
+        response = httpx.post(
+            SARVAM_CHAT_URL,
+            headers={"api-subscription-key": config.env("SARVAM_API_KEY")},
+            json={"model": model, "messages": [{"role": "user", "content": "\n".join(p["text"] for p in parts)}],
+                  "response_format": {"type": "json_object"}, "reasoning_effort": None, "temperature": 0.2, "max_tokens": 4000},
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"]["content"]
+    response = httpx.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": config.env("GEMINI_API_KEY")},
+        json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}},
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    return response.json()["candidates"][0]["content"]["parts"][0]["text"]
 
-    Free models are often busy, so the next one is tried.
+
+def _ask(parts: list, models: tuple, timeout: float) -> dict:
+    """One JSON reply from the first model that gives one, or {}.
+
+    Models without a key are skipped. Free models are often busy, so the next one is tried.
     """
-    key = config.env("GEMINI_API_KEY")
-    if not key:
-        return {}
     for model in models:
+        if not config.env("SARVAM_API_KEY" if model.startswith("sarvam") else "GEMINI_API_KEY"):
+            continue
         try:
-            response = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": key},
-                json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}},
-                timeout=timeout,
-            )
-            response.raise_for_status()
-            reply = json.loads(response.json()["candidates"][0]["content"]["parts"][0]["text"])
+            reply = json.loads(_send(model, parts, timeout))
             if isinstance(reply, dict):
                 return reply
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:

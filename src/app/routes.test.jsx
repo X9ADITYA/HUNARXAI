@@ -7,6 +7,11 @@ describe('registered app routes', () => {
     '/login',
     '/student',
     '/student/live-test',
+    '/student/peer',
+    '/student/peer/session-1',
+    '/reviewer/peer',
+    '/admin',
+    '/admin/students/C-7K2M',
     '/student/lessons/lesson-1',
     '/student/roles/data-analyst/rules',
     '/student/attempts/attempt-1',
@@ -23,6 +28,10 @@ describe('registered app routes', () => {
     '/reviewer/reviews/review-1',
   ])('matches %s', (pathname) => {
     expect(matchRoutes(appRoutes, pathname)).not.toBeNull();
+  });
+
+  it('gives the peer teaching pages their own routes', () => {
+    expect(matchRoutes(appRoutes, '/student/peer/session-1')?.at(-1)?.route.path).toBe('/student/peer/:sessionId');
   });
 
   it('matches unknown paths with the fallback route', () => {

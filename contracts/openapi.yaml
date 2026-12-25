@@ -96,6 +96,474 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/peer/sessions/{id}/video/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's own video (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          video/webm:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/video/{videoId}:
+    get:
+      summary: One piece of video (reviewer)
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/admin/students:
+    get:
+      summary: All students by code, with counts (reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - students
+                properties:
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/admin/students/{candidateCode}:
+    get:
+      summary: One student's tests, scores and recordings (reviewer)
+      parameters:
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - candidateCode
+                - attempts
+                - liveTests
+                - peer
+                properties:
+                  candidateCode:
+                    type: string
+                  attempts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  liveTests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  peer:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/admin/live-tests/{id}/recording:
+    get:
+      summary: Recording of a live test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/admin/live-tests/{id}/recheck:
+    post:
+      summary: Run the automatic check again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - status
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+  /api/admin/peer-sessions/{id}/students/{candidateCode}/recheck:
+    post:
+      summary: Make a peer teaching report again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+  /api/peer/sessions:
+    get:
+      summary: Upcoming peer teaching sessions (student, reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - serverNow
+                - sessions
+                properties:
+                  serverNow:
+                    type: string
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+    post:
+      summary: Add a session (reviewer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - startsAt
+              - pace
+              properties:
+                track:
+                  type: string
+                  enum:
+                  - web
+                  - data
+                startsAt:
+                  type: string
+                  format: date-time
+                pace:
+                  type: string
+                  enum:
+                  - full
+                  - quick
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/join:
+    post:
+      summary: Book a place (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - consent
+              - lang
+              properties:
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/leave:
+    post:
+      summary: Give up a place before the start (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/room:
+    post:
+      summary: Room state; also shows the student is present (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - after
+              properties:
+                after:
+                  type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/signals:
+    post:
+      summary: Call set-up message to the current partner (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - data
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - hello
+                  - offer
+                  - answer
+                  - bye
+                data:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                properties:
+                  id:
+                    type: integer
+  /api/peer/sessions/{id}/audio/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's own audio (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          audio/webm:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/sessions/{id}/report:
+    get:
+      summary: Own report (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - report
+                properties:
+                  status:
+                    type: string
+                  report:
+                    type: object
+                    additionalProperties: true
+                    nullable: true
+  /api/peer/sessions/{id}/reports:
+    get:
+      summary: Everyone's reports, transcripts and audio (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                - students
+                properties:
+                  session:
+                    type: object
+                    additionalProperties: true
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/peer/audio/{audioId}:
+    get:
+      summary: One piece of audio (reviewer)
+      parameters:
+      - name: audioId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            audio/webm:
+              schema:
+                type: string
+                format: binary
   /api/live-tests/{id}/hear:
     post:
       summary: Write down one sentence for the microphone check (student)
