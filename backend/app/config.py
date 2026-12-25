@@ -1,11 +1,18 @@
+import sys
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# One settings file for the whole project, at the repository root. Real environment
+# variables win over it. Tests ignore it, so their results do not depend on your keys.
+ENV_FILE = None if "pytest" in sys.modules else Path(__file__).resolve().parent.parent.parent / ".env"
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/hunarx"
     jwt_secret: str = "change-me"

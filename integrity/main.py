@@ -44,7 +44,7 @@ def health():
     return {
         "status": "ok",
         "judge0": _runner_status(),
-        "ai": "ok" if config.env("AI_API_KEY") else "unknown",
+        "ai": "ok" if config.ai_settings()[0] else "unknown",
     }
 
 
