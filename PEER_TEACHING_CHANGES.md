@@ -1,10 +1,12 @@
-# Peer teaching test and admin panel: everything done, and how to merge it
+# Peer teaching test and admin panel: everything done
 
-Written 25 Dec 2026, 21:20 IST, for whoever merges this.
+Written 25 Dec 2026, updated the same night after the employer work was merged in. For anyone who continues this work.
 
 - Folder: `D:\HUNARXAI`, branch `abhishek/test-flow`, on top of commit `f0caa8e`.
-- Committed on that branch as "Add peer teaching test and admin panel". Not pushed yet.
-- Do not run `git stash`, `git checkout`, `git reset`, `git clean` or `git add -A` in that folder: it also holds another session's uncommitted files (see "Not part of this").
+- Commit `9624ecf`, "Add peer teaching test and admin panel". It is on GitHub in that branch, not in `main`.
+- Commit `8cf9674` (saved by another session) has the start-now test page and `DEMO_FEATURES.md`. Also on GitHub.
+- Not committed yet: this update, small corrections in `DEMO_FEATURES.md`, and one line in `src/app/AppRoutes.jsx` that keeps the test page out of the public build.
+- Other sessions work in the same folder. Do not run `git stash`, `git checkout`, `git reset`, `git clean` or `git add -A` there.
 - Full design: `contracts/peer-teaching.md`. Short version: `AGENTS.md`, section 14.
 
 ## 1. What was built
@@ -29,9 +31,23 @@ Written 25 Dec 2026, 21:20 IST, for whoever merges this.
 
 **Admin panel** (`/admin`, reviewer accounts): every student by candidate code, with tests, scores, flags, recordings, voice, video and transcripts. "Run the AI check again" never overwrites a person's decision. No names or emails are shown, to keep hiring blind.
 
-## 2. Files in the commit
+**Start-now test page** (`/student/peer/try`, added later). One person plays both students on one page, with no booking and no waiting: it goes live about 7 seconds after the button. A bar shows who is speaking, and only that student is recorded. It uses the demo accounts, works only on a development server, and is left out of the public build.
 
-New:
+**Demo file** (`DEMO_FEATURES.md`): all features in simple words, what to film, a 3-minute draft script and a checklist.
+
+## 2. Files
+
+Added later, in commit `8cf9674`:
+
+```text
+src/peer/QuickTry.jsx     the start-now test page
+src/app/AppRoutes.jsx     its address, development only
+src/peer/LiveCall.jsx     option to switch off the partner's sound (noSound)
+src/peer/PeerRoom.jsx     the Report part can now be used by the new page
+DEMO_FEATURES.md
+```
+
+New in commit `9624ecf`:
 
 ```text
 PEER_TEACHING_CHANGES.md
@@ -56,33 +72,14 @@ src/app/AppRoutes.jsx  src/app/routes.test.jsx  src/components/Sidebar.jsx
 src/hiring/ReviewerPage.jsx  src/hiring/StudentJobs.jsx  src/hiring/common.jsx
 ```
 
-**Not part of this** (another session is still editing the live code test; leave these for it):
+**Made by other sessions, not here:** the live code test (`src/test-lab/`, `integrity/live.py`, `integrity/livetest.py`, `public/audio/`) and the employer pages, badges and resumes (notes in `SESSION2_CHANGES.md`).
 
-```text
-integrity/live.py  integrity/livetest.py  src/test-lab/  public/audio/36ab664496df069a.mp3
-public/audio/da704c768b451b6e.mp3  SESSION2_CHANGES.md
-```
+## 3. Merge status
 
-## 3. How to merge
-
-There are three pieces of work: this one, the live code test edits in the same folder, and the employer work on `abhishek/employer-hiring` (commit `a45fa8f`, folder `D:\HUNARXAI-session2`, notes in `SESSION2_CHANGES.md`).
-
-1. Done: the files in section 2 are committed on `abhishek/test-flow`.
-2. Let the live code test session commit its own files.
-3. Merge `abhishek/employer-hiring` into `abhishek/test-flow`, and fix the points below.
-4. Run all checks in section 5, then merge to `main`.
-
-Known clashes with `abhishek/employer-hiring`:
-
-| Where | Problem | Fix |
-|---|---|---|
-| `backend/alembic/versions/` | Both have revision `20261225_0008` | Rename theirs to `20261225_0010_employer_hiring.py`, `revision = "20261225_0010"`, `down_revision = "20261225_0009"` |
-| `backend/app/admin.py` | Imports `_actions_done` and `test_state` from `app.hiring`; that branch moved them | `from app.badges import actions_done, test_state` and `from app.hiring import LiveTestId`; use `actions_done` in the file |
-| `src/admin/StudentPage.jsx` | Uses `testName` from `src/hiring/common.jsx`, which that branch removed | Use its `Badge`, or keep `testName` |
-| `src/hiring/common.jsx` | Both changed `request` | Keep their version, and keep returning a blob for `audio/` as well as `video/` replies |
-| `src/hiring/StudentJobs.jsx` | They rewrote the page | Take theirs, and add the link to `/student/peer` again |
-| `integrity/review.py` | They changed `suggest` (Runware backup); `_ask` is changed here (Sarvam first where asked, new `_send`) | Keep both |
-| `backend/app/models.py`, `contracts/*.yaml`, `AGENTS.md`, `.env.example` | Both added parts | Keep both sides |
+- The employer branch is merged into `abhishek/test-flow` (commit `552338c`, done by another session). The database steps are now 0008 and 0009 (peer teaching) and 0010 (employer).
+- All automatic tests pass on the merged code.
+- GitHub has the branch up to `8cf9674`.
+- Left to do: commit and push the last small changes named at the top, then merge the branch into `main`.
 
 ## 4. Settings and first start
 
@@ -90,21 +87,30 @@ Known clashes with `abhishek/employer-hiring`:
 - Optional: `TURN_URL`, `TURN_USERNAME`, `TURN_PASSWORD` for networks that block direct video calls; `PEER_AI_CHALLENGES=true` to let Gemini write the challenges (they can contain mistakes).
 - `REVIEWER_EMAILS`: the Google emails that may open `/reviewer` and `/admin`. Locally, the demo reviewer also works.
 - `UPLOAD_DIR` must be a mounted volume on Railway, or recordings are lost on redeploy. About 25 MB per student for a full session.
-- The database needs migrations 0008 and 0009. `scripts/dev_server.py` runs them when it starts, so restart it.
+- The database needs migrations 0008 to 0010. `scripts/dev_server.py` runs them when it starts, so restart it.
 
-To try it on one computer (development server only): open `http://localhost:5173/student/peer?as=student-a` and `?as=student-b` in two tabs, then press "Start in 2 minutes" on `http://localhost:5173/reviewer/peer`.
+To try it alone (development server only): open `http://localhost:5173/student/peer/try` and press the button.
+
+To try the real version with two windows: open `http://localhost:5173/student/peer?as=student-a` and `?as=student-b` in two tabs, then set Pace to Quick (it starts on Full, 22 minutes) and press "Start in 2 minutes" on `http://localhost:5173/reviewer/peer`.
 
 ## 5. What was tested
 
+On the merged code, 25 Dec, late evening:
+
 | Check | Result |
 |---|---|
-| Backend tests | 121 passed |
-| Integrity tests | 88 passed |
-| Frontend tests, lint, build | 76 passed, both clean |
-| Full quick session, 4 simulated students, real backend and database, AI off, text instead of sound | Passed: both rounds, right partners and topics, all 48 voice and 48 video pieces kept, retries added nothing, 4 reports made (without marks, as the AI was off) |
-| Student pages in a browser with fake cameras and microphones | Worked with 4 students against a stand-in server: call, reload, mute, failed uploads. Video recording was checked separately with 2 students |
-| Admin panel in a browser | Worked with made-up data |
-| Real Sarvam calls | One English voice clip written down; one question and one report for 2 made-up students, all sensible |
+| Backend tests | 126 of 126 passed |
+| Integrity tests | 90 of 90 passed |
+| Frontend tests, lint, build | 83 of 83 passed, lint and build clean |
+| Full quick session in a browser, 2 students, real pages, backend, database and AI | Passed: joining, live video, moderator questions, 25 voice and 25 video pieces per student, both reports, admin page. No page errors |
+| Start-now page, full run with real AI | Passed: live after 7 seconds, all 7 steps, both reports. No page errors |
+
+Both browser runs used a fake camera and a computer voice in English, on one computer. The voice talked mostly about other topics, and Teaching got 0% to 25%, as it should.
+
+Earlier, before the merge:
+
+- Full quick session with 4 simulated students, AI off: both rounds, right partners and topics, all 48 voice and 48 video pieces kept.
+- 4 students in a browser against a stand-in server: call, reload, mute and failed uploads.
 
 The backend tests need `TEST_DATABASE_URL` pointing at a local database called `hunar_test`, which they wipe:
 
@@ -117,16 +123,17 @@ npm run lint && npm run test && npm run build
 
 ## 6. Not tested
 
-- The student pages together with the real backend. Do this first.
-- Real cameras and microphones, two computers, different networks, a TURN relay.
-- A full session with the AI switched on.
+- Real people, cameras and microphones. Do this first. Also two computers, different networks, a TURN relay.
+- 4 students in the browser with the real backend and AI. Only 2 were tried.
 - Hindi or mixed speech with Sarvam, using real audio.
 - Safari and Firefox. Browsers that cannot record WebM are asked to use Chrome or Edge.
 - 40 students at once, and anything on Vercel or Railway.
-- This work together with the employer branch.
+- Clicking through the employer pages and the live code test after the merge. Only their automatic tests were run.
 
 ## 7. Known limits
 
+- "Learning" shows "Not enough to judge" when the partner did not fully explain any key point. This is on purpose: nobody is marked down for what they were never taught.
+- On one computer, two windows share one microphone, so the report can mix the two students. The start-now page avoids this.
 - Reloading the page loses the piece being recorded (up to 20 seconds) and repeats the microphone check.
 - On slow internet most video goes up after the test. Video not sent within 10 minutes is dropped; voice is kept.
 - Voice that arrives more than 20 seconds after the end is kept but is not in the report until someone runs the check again.

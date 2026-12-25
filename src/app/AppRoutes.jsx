@@ -10,7 +10,7 @@ const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
 const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
 const PeerSessions = lazy(() => import('../peer/PeerSessions.jsx'));
 const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
-const QuickTry = lazy(() => import('../peer/QuickTry.jsx'));
+const QuickTry = import.meta.env.DEV ? lazy(() => import('../peer/QuickTry.jsx')) : null;
 const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
 const AdminPage = lazy(() => import('../admin/AdminPage.jsx'));
 

@@ -1,6 +1,6 @@
 # HunarX: features for the demo video
 
-Written 25 Dec 2026, from branch `abhishek/test-flow` at commit `552338c` (the employer work is merged in).
+Written 25 Dec 2026, from branch `abhishek/test-flow` at commit `8ae8803` (the employer work is merged in).
 Use it to write the script. Part 6 has a ready 3-minute draft.
 
 ## 1. The idea in simple words
@@ -41,7 +41,7 @@ The home page also shows made-up company names, "413 joined" and prize money. Do
 
 **What happens**
 1. The student agrees to be recorded, then does a camera and voice check: show face, turn head left and right, say a sentence.
-2. Four spoken instructions. Pointing takes 5 to 8 seconds, editing 20 to 40 seconds.
+2. Four spoken instructions. The student gets 10 to 15 seconds to point and 30 to 60 seconds to edit. The time starts after the instruction was heard.
 3. The instruction is **only spoken, not written**. The screen shows a small animation of the kind of action, a timer ball, and any exact word that must be typed.
 4. "Hear it again" works 3 times. "Ask a doubt" lets the student ask the AI helper by voice, up to 3 times per step. The timer stops meanwhile.
 5. The helper explains what the instruction means. It is not given the code and is told never to give the answer.
@@ -51,7 +51,7 @@ The home page also shows made-up company names, "413 joined" and prize money. Do
 
 **Why it is hard to cheat with AI**
 - There is no written question to copy into a chatbot.
-- There are only a few seconds to act.
+- There is little time: 10 to 15 seconds to point, up to a minute to edit.
 - Camera, microphone and screen activity are recorded. Pasting is blocked. Leaving the tab again and again, or a second face, raises a flag. One short tab switch does not.
 - AI watches the recording and raises a flag. A person then decides.
 
@@ -138,6 +138,8 @@ The home page also shows made-up company names, "413 joined" and prize money. Do
    - `http://localhost:5173/student/peer?as=student-a`
    - `http://localhost:5173/student/peer?as=student-b`
 
+   **Trying it alone:** open `http://localhost:5173/student/peer/try` and press the button. It starts in about 7 seconds and you play both students. Good for practice; film the real two-window version.
+
    As the reviewer, open `/reviewer/peer`, choose the subjects, **change Pace to Quick** (it starts on Full, which is 22 minutes), and press **Start in 2 minutes**. Then join in both windows, agree, turn on the microphone and enter.
 6. In that session, really explain the code on screen. Teaching lasts only 40 seconds. If the teacher explains nothing correctly, the partner's Learning shows "Not enough to judge".
 7. On one computer both windows hear the same microphone, so the report can mix the two people. Mute the one who is not speaking. In the last two steps (Explain to the AI, Answer the AI) both students speak at the same time, so on one computer their words will mix. Two computers are better, but we have not tried that yet.
@@ -150,7 +152,7 @@ The home page also shows made-up company names, "413 joined" and prize money. Do
 | 0:00 | Your face, or a resume pile | "Good students get rejected because of their college name. And today AI can write anyone's resume and test answers. So how does a company know who is really good?" |
 | 0:15 | Home page banner | "This is HunarX. You get hired for what you can do." |
 | 0:22 | Live test: camera check | "First, the student proves the skill, live." |
-| 0:30 | Two steps: one pointing, one editing. **Keep the voice audible** | "The question is only spoken. There is nothing to copy into ChatGPT, and only a few seconds to act." |
+| 0:30 | Two steps: one pointing, one editing. **Keep the voice audible** | "The question is only spoken. There is nothing to copy into ChatGPT, and the clock is running." |
 | 0:55 | Press "Ask a doubt" and ask something | "Confused? Ask. It explains the instruction, but it does not give the answer." |
 | 1:05 | Result screen | "The server marks every action. Three out of four passes." |
 | 1:12 | Peer teaching: both windows in the call | "Next, something AI cannot do for you: teach another person." |
@@ -184,7 +186,7 @@ Peer teaching video is stored for a reviewer and is not sent to an AI. The live 
 
 **Checked on 25 Dec, on the merged version**
 - A full quick peer teaching session with 2 students, on the real pages and server with real AI: joining, live video, AI questions, 25 voice and 25 video pieces each, reports, and the admin page. It used a fake camera and a computer voice, on one computer.
-- Automatic tests: server 126 of 126, website 83 of 83, AI service 89 of 90. The one failure is in a test, not the product: it expects no AI, but the backup AI key is now set, so the backup answers.
+- Automatic tests: server 126 of 126, website 83 of 83, AI service 90 of 90.
 
 **Not checked by me, so practise these first**
 - The live code test and the employer steps, clicked through in a browser on the merged version. Only their automatic tests were run.
