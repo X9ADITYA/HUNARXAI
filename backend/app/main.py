@@ -38,6 +38,7 @@ from app.auth import create_token, get_current_user
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error, validation_handler
+from app import live_test
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
@@ -154,6 +155,8 @@ _OPENAPI_PATH_PARAMETER_NAMES = {
     "invite_id": "id",
     "review_id": "id",
     "snapshot_id": "snapshotId",
+    "live_test_id": "id",
+    "step_id": "stepId",
 }
 
 
@@ -218,6 +221,8 @@ def _contract_openapi() -> dict:
 
 
 app.openapi = _contract_openapi
+
+live_test.register(app)
 
 PathId = Annotated[str, PathParameter(min_length=1, max_length=100)]
 CandidatePath = Annotated[str, PathParameter(min_length=1, max_length=20)]

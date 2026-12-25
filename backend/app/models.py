@@ -311,3 +311,20 @@ class WorkerHeartbeat(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+
+
+class LiveTest(Base):
+    __tablename__ = "live_tests"
+    __table_args__ = {"schema": "app"}
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
+    lang: Mapped[str] = mapped_column(String, nullable=False)
+    public: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    private: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    steps: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    events: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    voice_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recording_chunks: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recording_missing: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 import config
 import judge0
 import live
+import livetest
 import runner
 import scoring
 import tasks
@@ -117,9 +118,29 @@ def evaluate(request: EvaluateRequest):
     return scoring.evaluate(request.levels, request.answers, request.viva, request.events, request.timings)
 
 
+class LiveStepsRequest(BaseModel):
+    seed: str
+
+
+class LiveCheckRequest(BaseModel):
+    private: dict
+    stepId: str
+    answer: dict
+
+
+@app.post("/integrity/live/steps", dependencies=[Depends(require_key)])
+def live_steps(request: LiveStepsRequest):
+    return livetest.generate(request.seed)
+
+
+@app.post("/integrity/live/check", dependencies=[Depends(require_key)])
+def live_check(request: LiveCheckRequest):
+    return {"passed": livetest.check(request.private, request.stepId, request.answer)}
+
+
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])
 def live_token():
-    """Voice help in the live code test preview. Not part of the contract yet."""
+    """A one-use token for voice help in the live code test."""
     return live.mint()
 
 

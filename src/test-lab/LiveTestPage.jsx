@@ -3,20 +3,22 @@ import { Link } from 'react-router-dom';
 import DeviceCheck from './DeviceCheck';
 import Walkthrough from './Walkthrough';
 import { createLog, startRecording } from './recorder';
-import { buildSteps } from './steps';
+import { startLiveTest } from './api';
 
 const storedLang = () => {
   try { return JSON.parse(localStorage.getItem('benchwork_v2_lang')) === 'hi' ? 'hi' : 'en'; } catch { return 'en'; }
 };
 
 export default function LiveTestPage() {
-  const [stage, setStage] = useState('intro'); // intro | check | test | done
+  const [stage, setStage] = useState('intro'); // intro | check | test | saving | done
   const [lang, setLang] = useState(storedLang);
   const [stream, setStream] = useState(null);
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState(false); // camera or microphone refused
   const [faceReader, setFaceReader] = useState(null);
   const [outcome, setOutcome] = useState(null);
-  const [steps] = useState(() => buildSteps());
+  const [api, setApi] = useState(null);
+  const sent = useRef(0); // log entries the server already has
   const log = useRef(null);
   const recording = useRef(null);
   const selfView = useRef(null);
@@ -29,8 +31,22 @@ export default function LiveTestPage() {
     if (selfView.current) selfView.current.srcObject = stream;
   }, [stream, stage]);
 
+  // The server issues the test before the camera is turned on, so a problem shows early.
+  const prepare = async () => {
+    try {
+      const started = api ?? (await startLiveTest(lang));
+      setApi(started);
+      return started;
+    } catch (problem) {
+      setError(`The test server cannot be reached: ${problem.message}`);
+      return null;
+    }
+  };
+
   const allow = async () => {
     setError('');
+    setBlocked(false);
+    if (!(await prepare())) return;
     try {
       const media = await navigator.mediaDevices.getUserMedia({
         video: { width: 320, height: 240, frameRate: 15 },
@@ -39,17 +55,35 @@ export default function LiveTestPage() {
       setStream(media);
       setStage('check');
     } catch {
+      setBlocked(true);
       setError('The camera or microphone is blocked. Allow them in the browser, or continue without them.');
     }
   };
 
-  const begin = (skipped) => {
+  const begin = async (skipped) => {
+    const started = await prepare();
+    if (!started) return;
     log.current = createLog();
+    sent.current = 0;
     if (skipped.length) log.current.add('check_skipped', { checks: skipped });
-    recording.current = stream ? startRecording(stream) : null;
+    recording.current = stream ? startRecording(stream, started.upload) : null;
     log.current.add(recording.current ? 'camera_on' : 'camera_off');
     setStage('test');
   };
+
+  const flushLog = useCallback(async () => {
+    const entries = log.current.entries.slice(sent.current, sent.current + 500);
+    if (!entries.length) return;
+    await api.events(entries);
+    sent.current += entries.length;
+    if (sent.current < log.current.entries.length) await flushLog();
+  }, [api]);
+
+  useEffect(() => {
+    if (stage !== 'test') return undefined;
+    const timer = setInterval(() => flushLog().catch((e) => console.error('Log not sent yet:', e.message)), 10_000);
+    return () => clearInterval(timer);
+  }, [stage, flushLog]);
 
   // While the test runs: note tab switches, a missing face and extra faces.
   useEffect(() => {
@@ -79,16 +113,24 @@ export default function LiveTestPage() {
     };
   }, [stage, faceReader]);
 
-  const finished = async (results) => {
-    const video = recording.current ? await recording.current.stop() : null;
-    stream?.getTracks().forEach((track) => track.stop());
-    setOutcome({
-      results,
-      size: video?.size ?? 0,
-      videoUrl: video ? URL.createObjectURL(video) : null,
-      events: log.current.entries,
-    });
-    setStage('done');
+  const finished = async () => {
+    setStage('saving');
+    setError('');
+    try {
+      // Stopping twice is safe: it returns the same pieces.
+      const video = recording.current ? await recording.current.stop() : null;
+      stream?.getTracks().forEach((track) => track.stop());
+      await flushLog();
+      const saved = await api.finish(video?.pieces ?? 0);
+      setOutcome({
+        ...saved,
+        videoUrl: video?.video.size ? URL.createObjectURL(video.video) : null,
+        events: log.current.entries,
+      });
+      setStage('done');
+    } catch (problem) {
+      setError(`Your test is not saved yet: ${problem.message}`);
+    }
   };
 
   const downloadLog = () => {
@@ -117,15 +159,15 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear {steps.length} short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask 3 questions about what an instruction means.</p>
+          <p>You will hear 4 short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask 3 questions about what an instruction means.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
-            Your camera, microphone and what you do on this screen are recorded to check for cheating. Only a person can act on a flag. In this preview the recording stays on your computer and nothing is uploaded. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
+            Your camera, microphone and what you do on this screen are recorded to check for cheating. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
           </p>
           {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
           <button type="button" onClick={allow} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
             I agree — turn on camera and microphone
           </button>
-          {error && (
+          {blocked && (
             <button type="button" onClick={() => begin(['camera', 'microphone'])} className="block text-sm underline">
               Continue without camera and microphone
             </button>
@@ -134,25 +176,35 @@ export default function LiveTestPage() {
       ) : stage === 'check' ? (
         <DeviceCheck lang={lang} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
       ) : stage === 'test' ? (
-        <Walkthrough lang={lang} steps={steps} log={log.current} stream={stream} onDone={finished} />
+        <Walkthrough lang={lang} api={api} log={log.current} stream={stream} onDone={finished} />
+      ) : stage === 'saving' ? (
+        <div className="space-y-3">
+          <p role="status">{error || 'Saving your recording…'}</p>
+          {error && (
+            <button type="button" onClick={finished} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
+              Try saving again
+            </button>
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           <h2 className="font-display text-xl font-extrabold">
-            {outcome.results.filter((r) => r.passed).length} of {steps.length} actions done in time
+            {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} actions done in time
           </h2>
           <ul className="space-y-2">
             {outcome.results.map((r) => (
               <li key={r.id} className="rounded-xl border border-[#DDE5FA] p-3 text-sm">
-                <b>{r.passed ? 'Done' : 'Missed'}</b> · {r.seconds}s · repeats {r.repeats}
-                <div>{r.prompt}</div>
+                <b>{r.passed ? 'Done' : 'Missed'}</b>{r.seconds !== null && ` · ${r.seconds}s`} · repeats {r.repeats}
+                <div>{r.prompt[lang]}</div>
               </li>
             ))}
           </ul>
-          <p className="text-sm">These results are a preview checked in your browser. They are not saved or scored.</p>
+          <p className="text-sm">Checked and saved by the server. These actions do not count towards a score yet.</p>
           {outcome.videoUrl && (
             <>
               <video src={outcome.videoUrl} controls className="w-80 rounded-xl bg-black" />
-              <p className="text-sm">Recording: {(outcome.size / 1024 / 1024).toFixed(2)} MB (kept on this computer)</p>
+              <p className="text-sm">Recording saved on the server: {(outcome.recording.bytes / 1024 / 1024).toFixed(2)} MB
+                {outcome.recording.missing > 0 && ` (${outcome.recording.missing} pieces did not arrive)`}</p>
             </>
           )}
           <button type="button" onClick={downloadLog} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8]">

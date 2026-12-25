@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectAssistant } from './assistant';
-import { asksToRepeat, MAX_REPEATS, SHOWN_CODE } from './steps';
+import { asksToRepeat, MAX_REPEATS, words } from './steps';
 import { canListen, listen, speak, stopSpeaking } from './voice';
 
 const HOLD_MS = 600;
@@ -10,31 +10,28 @@ const MAX_QUESTIONS = 3;
 const WAIT_MS = 8000;
 const ANSWER_MS = 30000;
 
-/** Splits a line so that the arguments in the first line can be pointed at. */
-function CodeView({ hover }) {
-  return SHOWN_CODE.trimEnd().split('\n').map((line, i) => {
-    let content = line;
-    if (i === 0) {
-      content = line.split(/\b(orders|city)\b/).map((part, j) =>
-        part === 'orders' || part === 'city' ? (
-          <span key={j} {...hover('param')} className="rounded px-1 hover:bg-[#2554E8]">{part}</span>
-        ) : part,
-      );
-    } else if (line.includes('total +=')) {
-      const indent = line.slice(0, line.length - line.trimStart().length);
-      content = <>{indent}<span {...hover('total')} className="rounded px-1 hover:bg-[#2554E8]">{line.trimStart()}</span></>;
-    }
-    return <div key={i} className="leading-9">{content}</div>;
-  });
+/** Every word can be pointed at; only the server knows which one counts. */
+function CodeView({ code, hover }) {
+  return code.trimEnd().split('\n').map((line, i) => (
+    <div key={i} className="leading-9">
+      {words(line, i + 1).map((word) => (word.pos ? (
+        <span key={word.pos} data-pos={word.pos} {...hover(word.pos)} className="rounded hover:bg-[#2554E8]">{word.text}</span>
+      ) : word.text))}
+    </div>
+  ));
 }
 
-export default function Walkthrough({ lang, steps, log, stream, onDone }) {
+export default function Walkthrough({ lang, api, log, stream, onDone }) {
+  const steps = api.steps;
   const [index, setIndex] = useState(0);
   const [asked, setAsked] = useState(0); // repeats used on this step
   const [phase, setPhase] = useState('speaking'); // speaking | open | done | missed
   const [left, setLeft] = useState(0);
-  const [code, setCode] = useState(SHOWN_CODE);
-  const results = useRef([]);
+  const [code, setCode] = useState(api.code);
+  const [problem, setProblem] = useState('');
+  const codeRef = useRef(api.code);
+  const pausedTotal = useRef(0);
+  const pending = useRef(null); // the answer being checked
   const openedAt = useRef(0);
   const hold = useRef(null);
   const lastMove = useRef(0);
@@ -60,6 +57,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     answering.current = false;
     if (!pausedAt.current) return;
     openedAt.current += performance.now() - pausedAt.current;
+    pausedTotal.current += performance.now() - pausedAt.current;
     pausedAt.current = 0;
     setPaused(false);
   };
@@ -78,10 +76,21 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     setPhase((now) => {
       if (now !== 'open') return now;
       const seconds = Math.round(elapsed() * 10) / 10;
-      results.current[index] = { id: step.id, prompt: step.prompt[lang], passed, seconds, repeats: asked };
       log.add(passed ? 'step_done' : 'step_missed', { step: step.id, seconds, code });
       return passed ? 'done' : 'missed';
     });
+  };
+
+  // The server decides whether the action was done, and keeps the time.
+  const submit = (answer) => {
+    const paused = pausedTotal.current + (pausedAt.current ? performance.now() - pausedAt.current : 0);
+    pending.current = api.answer(step.id, { ...answer, pausedSeconds: Math.round(paused / 100) / 10 })
+      .then((passed) => {
+        setProblem('');
+        if (passed) finish(true);
+      })
+      .catch((error) => setProblem(`Could not reach the server: ${error.message}`));
+    return pending.current;
   };
 
   const repeat = () => {
@@ -121,7 +130,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     let active = true;
     const names = ['onHeard', 'onAnswering', 'onQuiet', 'onRepeat', 'onTranscript', 'context', 'onClosed'];
     const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
-    connectAssistant(stream, lang, events)
+    connectAssistant(stream, lang, api.voiceToken, events)
       .then((connected) => {
         if (!active) return connected.close();
         assistant.current = connected;
@@ -160,13 +169,23 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     if (phase !== 'speaking' || !ready) return undefined;
     let active = true;
     log.add('step_spoken', { step: step.id });
-    speak(step.prompt[lang], lang).then(() => {
-      if (!active) return;
-      openedAt.current = performance.now();
-      pausedAt.current = 0;
-      setLeft(step.seconds);
-      setPhase('open');
-    });
+    speak(step.prompt[lang], lang)
+      .then(() => active && api.open(step.id))
+      .then(() => {
+        if (!active) return;
+        openedAt.current = performance.now();
+        pausedAt.current = 0;
+        pausedTotal.current = 0;
+        pending.current = null;
+        setProblem('');
+        setLeft(step.seconds);
+        setPhase('open');
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProblem(`Could not start this step: ${error.message}`);
+        setPhase('missed');
+      });
     return () => { active = false; stopSpeaking(); };
   }, [phase, index, asked, ready]);
 
@@ -176,7 +195,11 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
       if (pausedAt.current) return;
       const remaining = step.seconds - elapsed();
       setLeft(Math.max(0, Math.ceil(remaining)));
-      if (remaining <= 0) finish(false);
+      if (remaining > 0) return;
+      clearInterval(timer);
+      // Send what is typed now, and let an answer already on its way arrive first.
+      const last = step.kind === 'edit' ? submit({ code: codeRef.current }) : pending.current;
+      Promise.resolve(last).finally(() => finish(false));
     }, 200);
     return () => clearInterval(timer);
   }, [phase, index, asked]);
@@ -193,17 +216,17 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     });
   }, [phase, index, asked, usingAssistant, voice]);
 
-  // The pointer may already be resting on the target when the window opens.
+  // The pointer may already be resting on a word when the window opens.
   useEffect(() => {
-    if (phase !== 'open' || step.kind !== 'point' || hovered.current !== step.target) return undefined;
-    const timer = setTimeout(() => finish(true), HOLD_MS);
+    if (phase !== 'open' || step.kind !== 'point' || !hovered.current) return undefined;
+    const timer = setTimeout(() => submit({ target: hovered.current }), HOLD_MS);
     return () => clearTimeout(timer);
   }, [phase, index, asked]);
 
-  // An edit counts once the code is right and typing has paused.
+  // An edit is checked once typing has paused.
   useEffect(() => {
-    if (phase !== 'open' || step.kind !== 'edit' || !step.check(code)) return undefined;
-    const timer = setTimeout(() => finish(true), 700);
+    if (phase !== 'open' || step.kind !== 'edit') return undefined;
+    const timer = setTimeout(() => submit({ code }), 700);
     return () => clearTimeout(timer);
   }, [code, phase]);
 
@@ -211,7 +234,7 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     if (phase !== 'done' && phase !== 'missed') return undefined;
     clearTimeout(hold.current);
     const timer = setTimeout(() => {
-      if (index + 1 === steps.length) return onDone(results.current);
+      if (index + 1 === steps.length) return onDone();
       setIndex(index + 1);
       setAsked(0);
       setPhase('speaking');
@@ -219,11 +242,12 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const hover = (target) => ({
+  const hover = (pos) => ({
     onPointerEnter: () => {
-      hovered.current = target;
-      if (phase !== 'open' || step.target !== target) return;
-      hold.current = setTimeout(() => finish(true), HOLD_MS);
+      hovered.current = pos;
+      clearTimeout(hold.current);
+      if (phase !== 'open' || step.kind !== 'point') return;
+      hold.current = setTimeout(() => submit({ target: pos }), HOLD_MS);
     },
     onPointerLeave: () => {
       hovered.current = null;
@@ -257,7 +281,10 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
           autoFocus
           aria-label="Code editor"
           disabled={phase === 'done' || phase === 'missed'}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => {
+            codeRef.current = e.target.value;
+            setCode(e.target.value);
+          }}
           onPaste={(e) => {
             e.preventDefault();
             log.add('paste_blocked', { length: e.clipboardData.getData('text').length });
@@ -266,9 +293,10 @@ export default function Walkthrough({ lang, steps, log, stream, onDone }) {
         />
       ) : (
         <pre className="overflow-x-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
-          <CodeView hover={hover} />
+          <CodeView code={api.code} hover={hover} />
         </pre>
       )}
+      {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={repeat} disabled={phase !== 'open' || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
           Repeat ({MAX_REPEATS - asked} left)

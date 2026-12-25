@@ -35,6 +35,81 @@ components:
 security:
   - serviceKey: []
 paths:
+  /integrity/live/steps:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - seed
+              properties:
+                seed: &id001
+                  type: string
+      responses:
+        '200':
+          description: Steps for one test
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - public
+                - private
+                properties:
+                  public:
+                    type: object
+                  private:
+                    type: object
+  /integrity/live/check:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - private
+              - stepId
+              - answer
+              properties:
+                private:
+                  type: object
+                stepId: *id001
+                answer:
+                  type: object
+      responses:
+        '200':
+          description: Whether the action was done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passed
+                properties:
+                  passed:
+                    type: boolean
+  /integrity/live-token:
+    post:
+      responses:
+        '200':
+          description: One-use voice token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - model
+                - expiresAt
+                properties:
+                  token: *id001
+                  model: *id001
+                  expiresAt: *id001
   /integrity/tasks:
     post:
       requestBody:
