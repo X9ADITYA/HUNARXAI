@@ -150,8 +150,8 @@ export default function LiveTestPage() {
   };
 
   return (
-    <main className={`mx-auto px-4 py-8 ${stage === 'test' ? 'max-w-4xl' : 'max-w-3xl'}`}>
-      <div className="mb-6 flex items-center justify-between">
+    <main className={`mx-auto px-4 ${stage === 'test' ? 'max-w-5xl' : 'max-w-3xl py-8'}`}>
+      {stage !== 'test' && <div className="mb-6 flex items-center justify-between">
         <h1 className="font-display text-2xl font-extrabold">Live code test</h1>
         {stage === 'intro' ? (
           <div className="flex gap-3 text-sm font-bold">
@@ -160,10 +160,8 @@ export default function LiveTestPage() {
             </button>
             <Link to="/student" className="underline">Back</Link>
           </div>
-        ) : stage === 'test' && stream ? (
-          <video ref={selfView} autoPlay muted playsInline className="h-20 -scale-x-100 rounded-lg bg-black" />
         ) : null}
-      </div>
+      </div>}
 
       {!hasMouse ? (
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
@@ -186,7 +184,14 @@ export default function LiveTestPage() {
       ) : stage === 'check' ? (
         <DeviceCheck lang={lang} hear={api.hear} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
       ) : stage === 'test' ? (
-        <Walkthrough lang={lang} api={api} log={log.current} stream={stream} onDone={finished} />
+        <Walkthrough
+          lang={lang}
+          api={api}
+          log={log.current}
+          stream={stream}
+          onDone={finished}
+          camera={stream && <video ref={selfView} autoPlay muted playsInline className="self-view" />}
+        />
       ) : stage === 'saving' ? (
         <div className="space-y-3">
           <p role="status">{error || 'Saving your recording…'}</p>

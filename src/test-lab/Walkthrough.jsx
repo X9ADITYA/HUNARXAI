@@ -15,14 +15,14 @@ const ASK_MS = 30000; // then it is sent by itself
 const WAIT_MS = 15000;
 const ANSWER_MS = 45000;
 const AFTER_MS = 800;
-// After an answer there is at least this long to do the step.
+// After an answer there is at least this long, or half the step's time if that is more.
 const FRESH_SECONDS = 10;
 const MAX_RECONNECTS = 3;
 
 /** Every word and line can be pointed at; only the server knows which one counts. */
 function CodeView({ code }) {
   return code.trimEnd().split('\n').map((line, i) => (
-    <div key={i} data-pos={String(i + 1)} className="leading-9">
+    <div key={i} data-pos={String(i + 1)} className="code-line">
       {words(line, i + 1).map((word) => (word.pos ? (
         <span key={word.pos} data-pos={word.pos} className="rounded hover:bg-[#2554E8]">{word.text}</span>
       ) : word.text))}
@@ -30,7 +30,7 @@ function CodeView({ code }) {
   ));
 }
 
-export default function Walkthrough({ lang, api, log, stream, onDone }) {
+export default function Walkthrough({ lang, api, log, stream, camera, onDone }) {
   const steps = api.steps;
   // A redrawn page goes on from where the student was.
   const from = useRef(api.progress).current;
@@ -89,7 +89,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     if (!answered.current) return;
     // Nobody should hear an explanation and then have one second left.
     answered.current = false;
-    const missing = Math.min(step.seconds, FRESH_SECONDS) - (step.seconds - elapsed());
+    const missing = Math.min(step.seconds, Math.max(FRESH_SECONDS, step.seconds / 2)) - (step.seconds - elapsed());
     if (missing > 0) {
       openedAt.current += missing * 1000;
       pausedTotal.current += missing * 1000;
@@ -143,6 +143,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   };
 
   const hi = lang === 'hi';
+  // In both languages, so that a doubt in Hindi is answered with the words of our own Hinglish.
+  const told = `${step.prompt.en} In Hinglish: ${step.prompt.hi}`;
   // The student loses no time when the helper fails.
   const noAnswer = () => {
     answered.current = true;
@@ -165,7 +167,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     setLine(null);
     setLevel(0);
     lineDone.current = true;
-    assistant.current.startQuestion(step.prompt[lang]);
+    assistant.current.startQuestion(told);
     setTalk('recording');
     log.add('doubt_started', { step: step.id });
     pause(ASK_MS, sendDoubt);
@@ -218,7 +220,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       lineDone.current = true;
     },
     // Never the code: the helper cannot give away what it does not know.
-    context: () => ({ instruction: step.prompt[lang], secondsPerStep: step.seconds }),
+    context: () => ({ instruction: told, secondsPerStep: step.seconds }),
     onClosed: (reason) => {
       log.add('voice_closed', { step: step.id, reason });
       if (pausedAt.current && !refusing.current) noAnswer();
@@ -386,17 +388,18 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const editing = step.kind === 'edit';
 
   return (
-    <div className="space-y-4" onPointerMove={track}>
+    <div className="live-test" onPointerMove={track}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
         <StepDots index={index} results={results} />
         <TimerBall phase={phase} left={left} total={step.seconds} paused={paused} talk={talk} />
-        <div className="text-right">
+        <div className="flex items-center justify-end gap-3">
           <button type="button" onClick={repeat} disabled={phase !== 'open' || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
             Hear it again ({MAX_REPEATS - asked})
           </button>
+          {camera}
         </div>
       </div>
-      <div className="relative overflow-hidden rounded-2xl">
+      <div className="code-box">
         {editing ? (
           <textarea
             value={code}
@@ -413,13 +416,13 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
               e.preventDefault();
               log.add('paste_blocked', { length: e.clipboardData.getData('text').length });
             }}
-            className="block h-64 w-full rounded-2xl bg-[#0D1429] p-4 font-mono text-base leading-8 text-[#E8EDFF]"
+            className="code"
           />
         ) : (
           <pre
             onPointerOver={(e) => pointAt(e.target.closest('[data-pos]')?.dataset.pos ?? null)}
             onPointerLeave={() => pointAt(null)}
-            className="h-64 overflow-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
+            className="code select-none">
             <CodeView code={api.code} />
           </pre>
         )}
@@ -434,8 +437,9 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       {notice && <p role="alert" className="text-center text-sm font-bold text-[#D94618]">{notice}</p>}
       {noAudio && <p role="alert" className="text-lg font-bold">{step.prompt[lang]}</p>}
       {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}
-      {(phase === 'speaking' || phase === 'open') && (
-        <div className="grid items-center justify-items-center gap-4 sm:grid-cols-[auto_1fr_auto]">
+      {/* Keeps its height between steps, so nothing moves. */}
+      <div className="action-row">
+        {(phase === 'speaking' || phase === 'open') && (<>
           <ActionDemo key={index} kind={demoFor(step)} lang={lang} />
           <div className="flex flex-col items-center justify-center gap-2">
             {talk === 'recording' ? (
@@ -455,8 +459,8 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
             )}
           </div>
           {step.cue ? <span className="cue">{step.cue}</span> : <span />}
-        </div>
-      )}
+        </>)}
+      </div>
       <p className="text-center text-sm opacity-70">
         {connecting && (voice === 'again' ? 'Voice help dropped. Reconnecting…' : 'Connecting voice help…')}
         {usingAssistant && (hi ? 'सवाल पूछते समय टाइमर रुका रहता है।' : 'The timer is paused while you ask.')}

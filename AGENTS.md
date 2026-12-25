@@ -370,9 +370,11 @@ Note: the frontend is at the repository root, not in `/frontend`.
 - Instructions are Gemini recordings in `public/audio`. After changing a prompt in `integrity/livetest.py` or `src/test-lab/checks.json`, run `scripts/make_audio.py`; a test fails if one is missing. The browser's own speech voices and recognition are not used.
 - Talking to the helper: Gemini Live, with fallback models in `integrity/live.py`. The free allowance is small, per model.
 - The sentence read aloud before a test: Sarvam (`SARVAM_API_KEY`), or Gemini without it (`integrity/hearing.py`).
-- After an answer the student gets at least 10 seconds, or the whole step if it is shorter.
+- After an answer the student gets at least 10 seconds or half the step, whichever is more. Step times are in `integrity/livetest.py`; they start after the instruction was heard.
 - The helper may only explain what an instruction means. It never gets the code, its rules are in `integrity/live.py`, and the page cuts off answers that slip (`givesAway` in `src/test-lab/assistant.ts`). After changing the rules, ask it trick questions on every model in `MODELS`.
 - Doubts are asked with a button (`startQuestion`, `sendQuestion`), not by listening all the time. The page sends the current instruction with each one; otherwise the helper explains an earlier step. The code is locked meanwhile.
+- Hindi means Hinglish: English for every coding word (total, line, condition), never textbook Hindi. Recorded lines spell those words in Devanagari. The helper gets each instruction in both languages, so it uses the same words.
+- The test screen must fit one window without scrolling (checked down to 1280 x 540).
 - Steps only go forward: `api.progress` keeps the place if the page is redrawn, and the server closes a step once a later one has started.
 - The question is only spoken. The page shows the kind of action (`demoFor` in `src/test-lab/StepVisuals.jsx`, never where the answer is) and `cue` from `integrity/livetest.py`, for a word that must be typed exactly. The question is written out only if its recording is missing.
 

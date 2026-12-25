@@ -25,6 +25,7 @@ def test_ai_reply_is_filtered(monkeypatch):
 
 
 def test_suggestions_work_without_ai(monkeypatch):
+    monkeypatch.delenv("RUNWARE_API_KEY", raising=False)
     monkeypatch.setattr(review, "_ask", lambda parts, models, timeout: {})
     reply = review.suggest("Junior Data Analyst", "Make sales reports", livetest.catalog())
     assert reply["source"] == "keywords" and "sql-1" in reply["tests"]

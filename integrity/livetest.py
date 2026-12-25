@@ -46,7 +46,9 @@ def _position(code: str, line: int, word: str) -> str:
 
 
 def _step(step_id, kind, seconds, en, hi, cue=None):
-    """`cue` is the one thing shown in writing: something that must be typed exactly. The rest is only spoken."""
+    """`seconds` starts after the instruction was heard: time to read the code, find the place and type.
+    `hi` is Hinglish as people speak it, with English words in Devanagari so that the voice reads them well.
+    `cue` is the one thing shown in writing: something that must be typed exactly. The rest is only spoken."""
     step = {"id": step_id, "kind": kind, "seconds": seconds, "prompt": {"en": en, "hi": hi}}
     return {**step, "cue": str(cue)} if cue is not None else step
 
@@ -54,16 +56,16 @@ def _step(step_id, kind, seconds, en, hi, cue=None):
 def _python_1(rng):
     new = rng.choice(NEW_NAMES)
     steps = [
-        _step("point-param", "point", 5,
+        _step("point-param", "point", 10,
               "Take your mouse over an argument of the function, and hold it there.",
               "अपना माउस फ़ंक्शन के किसी आर्ग्युमेंट पर ले जाइए और वहीं रोकिए।"),
-        _step("point-total", "point", 5,
+        _step("point-total", "point", 12,
               "Now point at the line that adds to the total.",
-              "अब उस लाइन पर माउस ले जाइए जो टोटल में जोड़ती है।"),
-        _step("rename", "edit", 30,
+              "अब उस लाइन पर माउस ले जाइए जो टोटल में ऐड करती है।"),
+        _step("rename", "edit", 45,
               f"Rename the argument city to {new}, everywhere it is used.",
-              f"आर्ग्युमेंट city का नाम बदलकर {new} कीजिए, हर उस जगह जहाँ वह इस्तेमाल हुआ है।", new),
-        _step("remove-args", "edit", 20,
+              f"आर्ग्युमेंट city का नाम बदलकर {new} कर दीजिए, जहाँ-जहाँ वो यूज़ हुआ है।", new),
+        _step("remove-args", "edit", 30,
               "Now remove all the arguments from inside the function brackets.",
               "अब फ़ंक्शन के ब्रैकेट के अंदर से सारे आर्ग्युमेंट हटा दीजिए।"),
     ]
@@ -79,18 +81,18 @@ def _python_1(rng):
 def _python_2(rng):
     default = rng.choice([35, 40, 50])
     steps = [
-        _step("point-condition", "point", 8,
+        _step("point-condition", "point", 15,
               "Point at the line that runs only when the condition is true.",
-              "उस लाइन पर माउस ले जाइए जो सिर्फ़ शर्त सही होने पर चलती है।"),
-        _step("point-sort", "point", 8,
+              "उस लाइन पर माउस ले जाइए जो सिर्फ़ कंडीशन ट्रू होने पर चलती है।"),
+        _step("point-sort", "point", 12,
               "Point at the word that puts the names in order.",
-              "उस शब्द पर माउस ले जाइए जो नामों को क्रम में लगाता है।"),
-        _step("default", "edit", 30,
+              "उस वर्ड पर माउस ले जाइए जो नामों को ऑर्डर में लगाता है।"),
+        _step("default", "edit", 35,
               f"Give the argument limit a default value of {default}.",
               f"आर्ग्युमेंट limit को {default} की डिफ़ॉल्ट वैल्यू दीजिए।", default),
-        _step("count", "edit", 40,
+        _step("count", "edit", 60,
               "Change the function so it returns how many students passed, not their names.",
-              "फ़ंक्शन को बदलिए ताकि वह नामों के बजाय पास हुए छात्रों की संख्या लौटाए।"),
+              "फ़ंक्शन को चेंज कीजिए ताकि वो नाम नहीं, पास हुए स्टूडेंट्स का काउंट रिटर्न करे।"),
     ]
     private = {
         "point-condition": {"targets": ["5"]},
@@ -105,18 +107,18 @@ def _sql_1(rng):
     limit = rng.choice([200, 400, 500])
     big = f"SELECT city, amount FROM sales WHERE amount > {limit} ORDER BY amount"
     steps = [
-        _step("point-table", "point", 5,
+        _step("point-table", "point", 10,
               "Point at the name of the table this query reads.",
-              "उस टेबल के नाम पर माउस ले जाइए जिसे यह क्वेरी पढ़ती है।"),
-        _step("point-filter", "point", 5,
+              "उस टेबल के नाम पर माउस ले जाइए जिससे ये क्वेरी डेटा पढ़ती है।"),
+        _step("point-filter", "point", 12,
               "Now point at the line that filters the rows.",
-              "अब उस लाइन पर माउस ले जाइए जो पंक्तियों को छाँटती है।"),
-        _step("filter", "edit", 25,
+              "अब उस लाइन पर माउस ले जाइए जो डेटा को फ़िल्टर करती है।"),
+        _step("filter", "edit", 30,
               f"Change the query to keep only amounts above {limit}.",
-              f"क्वेरी बदलिए ताकि सिर्फ़ {limit} से ज़्यादा वाली रकम रहे।", limit),
-        _step("descending", "edit", 25,
+              f"क्वेरी चेंज कीजिए ताकि सिर्फ़ {limit} से ज़्यादा वाले अमाउंट रहें।", limit),
+        _step("descending", "edit", 35,
               "Now show the largest amount first.",
-              "अब सबसे बड़ी रकम सबसे पहले दिखाइए।"),
+              "अब सबसे बड़ा अमाउंट सबसे पहले दिखाइए।"),
     ]
     private = {
         "point-table": {"targets": [_position(SQL_1, 2, "sales")]},
@@ -131,18 +133,18 @@ def _sql_1(rng):
 
 def _sql_2(rng):
     steps = [
-        _step("point-sum", "point", 5,
+        _step("point-sum", "point", 10,
               "Point at the function that adds the values up.",
-              "उस फ़ंक्शन पर माउस ले जाइए जो वैल्यू को जोड़ता है।"),
-        _step("point-group", "point", 5,
+              "उस फ़ंक्शन पर माउस ले जाइए जो वैल्यूज़ को ऐड करता है।"),
+        _step("point-group", "point", 15,
               "Point at the line that makes one row for each city.",
-              "उस लाइन पर माउस ले जाइए जो हर शहर की एक पंक्ति बनाती है।"),
-        _step("count", "edit", 30,
+              "उस लाइन पर माउस ले जाइए जो हर सिटी का एक ही रिज़ल्ट बनाती है।"),
+        _step("count", "edit", 45,
               "Change the query to count the sales in each city, instead of adding the amounts.",
-              "क्वेरी बदलिए ताकि रकम जोड़ने के बजाय हर शहर की बिक्री की गिनती हो।"),
-        _step("having", "edit", 40,
+              "क्वेरी चेंज कीजिए ताकि अमाउंट ऐड करने के बजाय हर सिटी की सेल्स का काउंट आए।"),
+        _step("having", "edit", 60,
               "Now keep only the cities that have more than one sale.",
-              "अब सिर्फ़ वे शहर रखिए जिनकी एक से ज़्यादा बिक्री है।"),
+              "अब सिर्फ़ वो सिटी रखिए जिनमें एक से ज़्यादा सेल है।"),
     ]
     private = {
         "point-sum": {"targets": [_position(SQL_2, 1, "SUM")]},
@@ -157,8 +159,8 @@ def _sql_2(rng):
 TESTS = {
     "python-1": ("python", 1, {"en": "Python: reading a function", "hi": "Python: फ़ंक्शन पढ़ना"}, _python_1),
     "python-2": ("python", 2, {"en": "Python: changing behaviour", "hi": "Python: काम बदलना"}, _python_2),
-    "sql-1": ("sql", 1, {"en": "SQL: filtering rows", "hi": "SQL: पंक्तियाँ छाँटना"}, _sql_1),
-    "sql-2": ("sql", 2, {"en": "SQL: grouping rows", "hi": "SQL: पंक्तियाँ समूह में"}, _sql_2),
+    "sql-1": ("sql", 1, {"en": "SQL: filtering rows", "hi": "SQL: डेटा फ़िल्टर करना"}, _sql_1),
+    "sql-2": ("sql", 2, {"en": "SQL: grouping rows", "hi": "SQL: डेटा ग्रुप करना"}, _sql_2),
 }
 
 
