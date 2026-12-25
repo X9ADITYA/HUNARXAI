@@ -1,0 +1,8 @@
+{
+  "status": "questions",
+  "endsAt": "2027-01-05T10:00:00Z",
+  "questions": [
+    { "id": "v1", "text": { "en": "Why did you remove row 7?", "hi": "आपने पंक्ति 7 क्यों हटाई?" }, "seconds": 75, "answered": false }
+  ],
+  "change": null
+}

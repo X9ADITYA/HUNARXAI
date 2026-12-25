@@ -1,0 +1,10 @@
+{
+  "total": 74,
+  "breakdown": [{ "skill": "SQL basics", "score": 18, "max": 20 }],
+  "questionScores": [{ "questionId": "q4", "score": 15, "max": 15 }],
+  "changePassed": true,
+  "feedback": [{ "questionId": "q4", "text": { "en": "Good work.", "hi": "अच्छा काम।" } }],
+  "reason": { "en": "Strong overall evidence.", "hi": "मजबूत समग्र प्रमाण।" },
+  "flags": [],
+  "needsReview": false
+}

@@ -1,30 +1,34 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Proof Over Pedigree
 
-# Run and deploy your AI Studio app
+This repository contains the shared contracts and owner-specific applications.
 
-This contains everything you need to run your app locally.
+## Run separately
 
-View your app in AI Studio: https://ai.studio/apps/fcd71dc9-5f68-46c4-871d-924a8046ac74
+### Frontend
 
-## Run Locally
+The existing frontend implementation remains in the repository root because Vivek owns `/frontend`.
 
-**Prerequisites:**  Node.js
+```bash
+npm install
+npm run dev -- --port 5173
+npm run build
+npm run test
+npm run lint
+```
 
+Do not place secrets in `VITE_*` variables.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+### Backend
 
-## Frontend foundation
+Aditya owns `/backend`. Its FastAPI skeleton is not created here because that would violate the shared folder ownership rule.
 
-- The existing experience is available at `/student`; the foundation registers the planned student, employer, and reviewer paths without replacing the existing screens.
-- Unimplemented feature routes intentionally show placeholders until their prompt is completed.
-- Set `VITE_USE_MOCKS=true` to select mock mode. Until the shared OpenAPI contract is available, mock API calls return an explicit `MOCK_NOT_CONFIGURED` error rather than fabricated data.
-- Set `VITE_API_URL` before using the real API client. All network requests go through `src/api/client.ts`.
-- Run `npm run test` for focused foundation tests and `npm run build` for the production build.
-- Run `npm run gen:api` after adding `../contracts/openapi.yaml`; generation reports a clear blocker while that contract is absent.
-- The PWA service worker precaches built application assets only. It has no API runtime cache.
+### Integrity
+
+Abhishek owns `/integrity`. Its FastAPI skeleton is not created in this prompt pass because the repository setup must first respect existing ownership and branch boundaries.
+
+### Contracts
+
+```bash
+python scripts/validate_contracts.py
+python scripts/folder_guard.py abhishek/test contracts/openapi.yaml
+```

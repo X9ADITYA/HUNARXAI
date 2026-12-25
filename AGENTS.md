@@ -1,0 +1,347 @@
+# SHARED CONTEXT: Proof Over Pedigree
+
+This file is the single source of truth for all three builders and their AI tools.
+If a prompt and this file disagree, stop and ask. Do not guess.
+
+## 1. What we are building
+
+A hiring platform where any Indian graduate proves job skill through real tasks, and an employer shortlists on that proof without seeing name, college, marks or photo.
+
+Full flow:
+
+1. **Learn**: short Hindi/English lessons and practice tasks.
+2. **Test**: 3 levels of real work tasks. Two attempts, with new questions each time.
+3. **Verify**: an AI viva. The student explains their own answer, then changes it for a new requirement and re-runs it.
+4. **Apply**: only students who passed can apply.
+5. **Blind report**: employer sees scores, work and a reason to shortlist.
+6. **Invite**: employer shortlists, which sends an invite. The student has 72 hours to accept.
+7. **Reveal**: identity is shared only after the student accepts.
+
+MVP role: **Data Analyst** (SQL and Python). Web Developer and Teacher appear as "coming next" only.
+
+## 2. Fixed tech stack
+
+| Part | Technology | Hosting |
+|---|---|---|
+| Frontend | React + Vite PWA, TypeScript, React Router | Vercel (static build) |
+| Backend | FastAPI, Python | Railway |
+| Integrity service | FastAPI, Python, separate app | Railway |
+| Database | PostgreSQL | Railway |
+| Code running | Judge0, self-hosted | Own VPS |
+| Viva | Realtime AI API, voice or text | Hosted API |
+| Feedback and rubric | LLM API | Hosted API |
+| Hindi | BHASHINI APIs | Hosted API |
+
+The frontend is a browser-only app. It has no server code, so do not use Next.js, server components or API routes. Anything secret belongs in the backend.
+
+Do not replace any of these. If one does not work, stop and report it.
+
+## 3. Folders and owners
+
+```text
+/frontend     Vivek only      port 5173
+/backend      Aditya only     port 8000
+/integrity    Abhishek only      port 8100
+/contracts    Abhishek only      openapi.yaml, internal.yaml, examples/
+/demo         Abhishek only      demo candidates and end-to-end test
+root files    Abhishek only
+```
+
+Rules for every AI tool:
+
+1. Edit only the folder owned by the person giving the prompt.
+2. If another folder needs a change, stop. Write a note with: file or endpoint, what is wrong, what is needed.
+3. Never add, rename or remove an API field. Only Abhishek changes the contract, in its own pull request.
+4. Frontend calls only backend. Only backend calls integrity. Only integrity calls Judge0, the AI APIs and BHASHINI. One exception: during a voice viva the browser connects to the Realtime AI API with a short-lived token from our backend.
+5. Branch names start with the owner's name, for example `vivek/test-screen`. Never push to `main`.
+6. No secrets in code. Use `.env`, and list the names in `.env.example`.
+7. Use made-up data only.
+8. Do not say something works unless you ran it. Report what you ran and what failed.
+
+## 4. Product rules that must never break
+
+1. **Identity is separate.** Name, email, phone, college, marks and profile photo exist only in the `identity` database schema. Everywhere else a person is a `candidateCode` such as `C-7K2M`.
+2. **Hidden tests decide the score.** AI writes explanations and never changes a score.
+3. **No automatic rejection for cheating.** Flags go to a human reviewer.
+4. **Skill score and flags are separate.** A flag never lowers the score.
+5. **Weak internet, a denied camera or one short tab switch must not send a student to review by itself.**
+6. **Hidden tests, expected answers and seeds never reach the browser.**
+7. **Server time is the real time.** The browser only displays it.
+8. **A retry never saves twice.** Every write from the test screen has a `clientId` (UUID).
+
+## 5. Scoring
+
+| Part | Points | Decided by |
+|---|---|---|
+| Level 1: SQL basics, 3 short questions, 10 minutes | 20 | Hidden tests |
+| Level 2: SQL on a messy business table, 20 minutes | 35 | Hidden tests |
+| Level 3: Python data cleaning and summary, 20 minutes | 25 | Hidden tests |
+| Viva: changed requirement, code re-run, 8 minutes in total | 20 | Hidden tests |
+
+Pass mark is 60 out of 100. The explanation part of the viva gives no points. A weak explanation of good work becomes a flag for the reviewer.
+
+Attempt status moves like this:
+
+```text
+in_progress -> viva -> scoring -> passed
+                               -> failed
+                               -> under_review -> passed or failed  (reviewer clears: use the score)
+                                               -> rejected          (reviewer rejects, with a reason)
+                                               -> retest            (this attempt is not counted)
+```
+
+## 6. API rules
+
+- Base path is `/api`. JSON uses camelCase. Times are ISO 8601 in UTC.
+- Send `Authorization: Bearer <token>` on everything except demo login.
+- User types: `student`, `employer`, `reviewer`.
+- Task text and feedback have both languages: `{ "en": "...", "hi": "..." }`.
+- Every error looks like this:
+
+```json
+{ "error": { "code": "NOT_PASSED", "message": "Pass the test before applying." } }
+```
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `UNAUTHENTICATED` | 401 | Missing or bad token |
+| `FORBIDDEN` | 403 | Wrong user type or not the owner |
+| `NOT_FOUND` | 404 | Does not exist |
+| `VALIDATION` | 422 | Bad request body |
+| `NO_ATTEMPTS_LEFT` | 409 | Two attempts already used |
+| `WRONG_STATE` | 409 | Not allowed in the current status |
+| `NOT_PASSED` | 409 | Apply before passing |
+| `INVITE_EXPIRED` | 409 | 72 hours are over |
+| `IDENTITY_LOCKED` | 403 | Student has not accepted |
+| `RUNNER_BUSY` | 503 | Judge0 slow or down, try again |
+
+## 7. Public API (frontend to backend)
+
+### Login, learn and jobs
+
+| Method and path | Request | Reply |
+|---|---|---|
+| POST `/api/auth/demo-login` | `{ userId }` | `{ token, user: { id, type, candidateCode } }` (`candidateCode` is null unless student) |
+| GET `/api/roles` | | `[{ id, name, active, attemptsLeft }]` |
+| GET `/api/lessons?roleId=` | | `[{ id, title, body, practice: { id, prompt, type, starterCode, dataset } }]` |
+| POST `/api/practice/{id}/run` | `{ code }` | RunResult |
+| GET `/api/jobs` | | `[{ id, title, company, roleId, canApply, applied }]` |
+| POST `/api/jobs/{id}/apply` | `{ attemptId }` | `{ applicationId }` |
+
+### Test
+
+| Method and path | Request | Reply |
+|---|---|---|
+| POST `/api/attempts` | `{ roleId, lang, consent: true }` | Attempt |
+| GET `/api/attempts/{id}` | | Attempt |
+| PUT `/api/attempts/{id}/draft` | `{ questionId, value, revision }` | `{ revision }` |
+| POST `/api/attempts/{id}/run` | `{ questionId, code }` | RunResult |
+| POST `/api/attempts/{id}/levels/{n}/submit` | `{ clientId, answers }` | Attempt |
+| POST `/api/attempts/{id}/events` | `{ events: [Event] }` | `{ accepted: [clientId] }` |
+| POST `/api/attempts/{id}/events/{clientId}/snapshot` | multipart field `file`, JPEG, 100 KB maximum | `{ snapshotId }` |
+| GET `/api/attempts/{id}/result` | | Result |
+
+Attempt:
+
+```json
+{
+  "id": "att_01",
+  "roleId": "data-analyst",
+  "number": 1,
+  "attemptsLeft": 1,
+  "status": "in_progress",
+  "lang": "hi",
+  "currentLevel": 2,
+  "serverNow": "2027-01-05T09:00:00Z",
+  "endsAt": "2027-01-05T09:20:00Z",
+  "level": {
+    "number": 2,
+    "title": { "en": "Shop sales", "hi": "दुकान की बिक्री" },
+    "instructions": { "en": "Use the sales table.", "hi": "बिक्री की तालिका का उपयोग करें।" },
+    "dataset": {
+      "tables": [
+        { "name": "sales", "columns": ["id", "city", "amount"], "rows": [[1, "Nashik", 450]] }
+      ]
+    },
+    "questions": [
+      {
+        "id": "q4",
+        "type": "sql",
+        "prompt": { "en": "Find total sales per city.", "hi": "हर शहर की कुल बिक्री निकालें।" },
+        "starterCode": "SELECT ",
+        "points": 15
+      }
+    ]
+  },
+  "answers": { "q4": { "value": "SELECT city FROM sales", "revision": 3 } }
+}
+```
+
+`type` is `sql` or `python`. `level` is null and `currentLevel` is null when status is not `in_progress`. `endsAt` is the level end time, or the viva end time during `viva`. In submit, `answers` is `{ "q4": "code" }`.
+
+RunResult (sample tests only, never hidden ones):
+
+```json
+{
+  "status": "ok",
+  "stdout": "Nashik|450",
+  "stderr": "",
+  "tests": [{ "name": "Sample 1", "passed": true }]
+}
+```
+
+`status` is `ok`, `error` or `timeout`.
+
+Event:
+
+```json
+{
+  "clientId": "0f8f1c3e-1111-4222-8333-444455556666",
+  "type": "tab_hidden",
+  "at": "2027-01-05T09:03:10Z",
+  "level": 2,
+  "details": { "seconds": 14 }
+}
+```
+
+| Event type | details |
+|---|---|
+| `tab_hidden` | `{ seconds }`, sent when the student returns |
+| `paste_blocked` | `{ length }`, never the pasted text |
+| `edit_burst` | `{ added, seconds }`, 150 or more characters added within 2 seconds |
+| `camera_on`, `camera_off` | `{ reason }` |
+| `no_face`, `multiple_faces` | `{ seconds }`, may have a snapshot |
+| `offline` | `{ seconds }`, sent after the connection returns |
+
+Result:
+
+```json
+{
+  "attemptId": "att_01",
+  "status": "passed",
+  "total": 74,
+  "passMark": 60,
+  "breakdown": [{ "skill": "SQL basics", "score": 18, "max": 20 }],
+  "feedback": [{ "questionId": "q4", "text": { "en": "You missed duplicate rows.", "hi": "आपसे दोहराई गई पंक्तियाँ छूट गईं।" } }],
+  "attemptsLeft": 1
+}
+```
+
+While status is `scoring` or `under_review`, `total` is null, and `breakdown` and `feedback` are empty.
+
+### Viva
+
+| Method and path | Request | Reply |
+|---|---|---|
+| GET `/api/attempts/{id}/viva` | | Viva |
+| POST `/api/attempts/{id}/viva/answers` | `{ clientId, questionId, text, mode }` | Viva |
+| POST `/api/attempts/{id}/viva/run` | `{ code }` | RunResult |
+| POST `/api/attempts/{id}/viva/change` | `{ clientId, code }` | Attempt, now `scoring` |
+| POST `/api/attempts/{id}/viva/realtime-token` | | `{ token, url, model, expiresAt }` |
+
+```json
+{
+  "status": "questions",
+  "endsAt": "2027-01-05T10:00:00Z",
+  "questions": [
+    { "id": "v1", "text": { "en": "Why did you remove row 7?", "hi": "आपने पंक्ति 7 क्यों हटाई?" }, "seconds": 75, "answered": false }
+  ],
+  "change": null
+}
+```
+
+Viva `status` is `preparing`, `questions`, `change` or `done`. While `preparing`, `questions` is empty and `endsAt` is null, so ask again every 3 seconds. The 8 minutes start when the questions are first received.
+
+`mode` is `text` or `voice`. For voice, `text` is the transcript. When all questions are answered, `status` becomes `change` and `change` becomes `{ "questionId", "instruction": {en, hi}, "startingCode", "type" }`. `startingCode` is the student's own submitted code.
+
+### Student invites
+
+| Method and path | Request | Reply |
+|---|---|---|
+| GET `/api/invites` | | `[{ id, jobTitle, company, status, sentAt, expiresAt }]` |
+| POST `/api/invites/{id}/respond` | `{ decision }`, `accept` or `decline` | Invite |
+
+Invite `status`: `pending`, `accepted`, `declined`, `expired`.
+
+### Employer
+
+| Method and path | Request | Reply |
+|---|---|---|
+| GET `/api/employer/jobs` | | `[{ id, title, applicants }]` |
+| GET `/api/employer/jobs/{id}/candidates` | | `[BlindCard]` |
+| GET `/api/employer/jobs/{id}/candidates/{candidateCode}` | | BlindReport |
+| POST `/api/employer/jobs/{id}/invites` | `{ candidateCode }` | EmployerInvite |
+| GET `/api/employer/jobs/{id}/invites` | | `[EmployerInvite]` |
+| GET `/api/employer/invites/{id}/identity` | | `{ name, email, phone, college, marks }` |
+| POST `/api/employer/invites/{id}/outcome` | `{ outcome, reason }`, `interviewed` or `not_interviewed` | EmployerInvite |
+| GET `/api/employer/jobs/{id}/comparison` | | Comparison |
+
+- **BlindCard**: `{ candidateCode, total, breakdown, integrity, reason, inviteStatus }`. `integrity` is `clear` or `reviewed`. `reason` is `{en, hi}`. `inviteStatus` is null before an invite.
+- **BlindReport**: BlindCard plus `work: [{ questionId, prompt, code, score, max }]` and `viva: { changePassed, transcript: [{ question, answer }] }`.
+- **EmployerInvite**: `{ id, jobId, candidateCode, status, sentAt, expiresAt, outcome, outcomeReason }`. `outcomeReason` is required for `not_interviewed`.
+- **Comparison**: `{ label, formula, rows: [{ candidateCode, resumeRank, skillRank, status }] }`. `status` is `shortlisted`, `not_shortlisted` or `under_review`. `skillRank` is null unless the student passed. `label` is always "Simulated shortlist, not a hiring decision".
+
+Only applicants with a `passed` attempt appear in the candidates list. The comparison shows all seeded demo candidates by code only.
+
+### Reviewer
+
+| Method and path | Request | Reply |
+|---|---|---|
+| GET `/api/reviews?status=pending` | | `[{ id, candidateCode, roleId, createdAt, flagCount, status }]` |
+| GET `/api/reviews/{id}` | | ReviewDetail |
+| GET `/api/reviews/{id}/snapshots/{snapshotId}` | | JPEG |
+| POST `/api/reviews/{id}/decision` | `{ decision, reason }`, `clear`, `retest` or `reject` | ReviewDetail |
+
+ReviewDetail: `{ id, candidateCode, status, flags: [Flag], events: [Event with snapshotId or null], work, viva, decisions: [{ decision, reason, reviewerId, at }] }`.
+
+Flag:
+
+```json
+{
+  "code": "GOOD_WORK_WEAK_EXPLANATION",
+  "severity": "strong",
+  "reason": { "en": "Level 3 scored full marks but the changed task failed.", "hi": "स्तर 3 में पूरे अंक मिले, लेकिन बदला हुआ कार्य असफल रहा।" },
+  "evidence": { "level": 3, "at": "2027-01-05T09:55:00Z" }
+}
+```
+
+`severity` is `strong`, `medium` or `weak`.
+
+## 8. Internal API (backend to integrity)
+
+Send header `X-Service-Key`. Backend stores every `private` object without reading it and sends it back when needed.
+
+| Method and path | Request | Reply |
+|---|---|---|
+| POST `/integrity/tasks` | `{ roleId, seed, attemptNumber }` | `{ levels: [{ number, minutes, public, private }] }` |
+| POST `/integrity/run` | `{ kind, questionId, private, code }`, `kind` is `level` or `change` | RunResult |
+| POST `/integrity/practice-run` | `{ practiceId, code }` | RunResult |
+| POST `/integrity/viva` | `{ levels, answers }` | `{ questions, change, private }` |
+| POST `/integrity/realtime-token` | `{ attemptId, lang, questions }` | `{ token, url, model, expiresAt }` |
+| POST `/integrity/evaluate` | EvaluateRequest | EvaluateReply |
+| GET `/health` | | `{ status, judge0, ai }` |
+
+- `public` is exactly the `level` object in Attempt.
+- `levels` in `/integrity/viva` and EvaluateRequest is the full list returned by `/integrity/tasks`.
+- **EvaluateRequest**: `{ levels, answers, viva: { private, answers: [{ questionId, text, mode }], changeCode }, events, timings: [{ level, startedAt, submittedAt }] }`
+- **EvaluateReply**: `{ total, breakdown, questionScores: [{ questionId, score, max }], changePassed, feedback, reason, flags, needsReview }`
+
+## 9. Demo candidates
+
+| User | Profile | Expected story |
+|---|---|---|
+| `student-a` | Unranked college, strong work | Shortlisted |
+| `student-b` | Well-known college, weak work | Not shortlisted |
+| `student-c` | Suspicious evidence | Flagged, then human review |
+| `student-d` | Honest work, bad network, camera off | Not sent to review |
+
+Other users: `employer-1`, `reviewer-1`. Job: `job-1`, Junior Data Analyst.
+
+Résumé baseline formula, shown openly on screen: college tier 50, marks 30, résumé keywords 20.
+
+## 10. Definition of done for every prompt
+
+1. The app starts with no errors.
+2. Tests and type or lint checks were run, and the result is shown.
+3. Only the owner's folder changed. Show `git diff --stat`.
+4. The reply lists what works, what does not work and what was not tested.

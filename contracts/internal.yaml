@@ -1,0 +1,227 @@
+openapi: 3.0.3
+info:
+  title: Proof Over Pedigree Integrity Internal API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8100
+components:
+  securitySchemes:
+    serviceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+  schemas:
+    LocalizedText:
+      type: object
+      required: [en, hi]
+      properties:
+        en: { type: string }
+        hi: { type: string }
+    RunResult:
+      type: object
+      required: [status, stdout, stderr, tests]
+      properties:
+        status: { type: string, enum: [ok, error, timeout] }
+        stdout: { type: string }
+        stderr: { type: string }
+        tests:
+          type: array
+          items:
+            type: object
+            required: [name, passed]
+            properties:
+              name: { type: string }
+              passed: { type: boolean }
+security:
+  - serviceKey: []
+paths:
+  /integrity/tasks:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleId, seed, attemptNumber]
+              properties:
+                roleId: { type: string }
+                seed: { type: string }
+                attemptNumber: { type: integer, minimum: 1, maximum: 2 }
+      responses:
+        '200':
+          description: Generated levels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [levels]
+                properties:
+                  levels:
+                    type: array
+                    items:
+                      type: object
+                      required: [number, minutes, public, private]
+                      properties:
+                        number: { type: integer, minimum: 1, maximum: 3 }
+                        minutes: { type: integer }
+                        public: { type: object, additionalProperties: true }
+                        private: { type: object, additionalProperties: true }
+  /integrity/run:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, questionId, private, code]
+              properties:
+                kind: { type: string, enum: [level, change] }
+                questionId: { type: string }
+                private: { type: object, additionalProperties: true }
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Run result, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
+  /integrity/practice-run:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [practiceId, code]
+              properties:
+                practiceId: { type: string }
+                code: { type: string, maxLength: 20000 }
+      responses:
+        '200': { description: Practice run, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
+  /integrity/viva:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [levels, answers]
+              properties:
+                levels: { type: array, items: { type: object, additionalProperties: true } }
+                answers: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Viva preparation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [questions, change, private]
+                properties:
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, text, seconds, answered]
+                      properties:
+                        id: { type: string }
+                        text: { $ref: '#/components/schemas/LocalizedText' }
+                        seconds: { type: integer }
+                        answered: { type: boolean }
+                  change: { type: object, nullable: true, additionalProperties: true }
+                  private: { type: object, additionalProperties: true }
+  /integrity/realtime-token:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attemptId, lang, questions]
+              properties:
+                attemptId: { type: string }
+                lang: { type: string, enum: [hi, en] }
+                questions: { type: array, items: { type: object, additionalProperties: true } }
+      responses:
+        '200':
+          description: Realtime token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, url, model, expiresAt]
+                properties:
+                  token: { type: string }
+                  url: { type: string, format: uri }
+                  model: { type: string }
+                  expiresAt: { type: string, format: date-time }
+  /integrity/evaluate:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [levels, answers, viva, events, timings]
+              properties:
+                levels: { type: array, items: { type: object, additionalProperties: true } }
+                answers: { type: object, additionalProperties: true }
+                viva:
+                  type: object
+                  required: [private, answers, changeCode]
+                  properties:
+                    private: { type: object, additionalProperties: true }
+                    answers:
+                      type: array
+                      items:
+                        type: object
+                        required: [questionId, text, mode]
+                        properties:
+                          questionId: { type: string }
+                          text: { type: string }
+                          mode: { type: string, enum: [text, voice] }
+                    changeCode: { type: string }
+                events: { type: array, items: { type: object, additionalProperties: true } }
+                timings: { type: array, items: { type: object, additionalProperties: true } }
+      responses:
+        '200':
+          description: Evaluation reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, breakdown, questionScores, changePassed, feedback, reason, flags, needsReview]
+                properties:
+                  total: { type: integer }
+                  breakdown: { type: array, items: { type: object, additionalProperties: true } }
+                  questionScores:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, score, max]
+                      properties:
+                        questionId: { type: string }
+                        score: { type: integer }
+                        max: { type: integer }
+                  changePassed: { type: boolean }
+                  feedback: { type: array, items: { type: object, additionalProperties: true } }
+                  reason: { $ref: '#/components/schemas/LocalizedText' }
+                  flags: { type: array, items: { type: object, additionalProperties: true } }
+                  needsReview: { type: boolean }
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Integrity health
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, judge0, ai]
+                properties:
+                  status: { type: string }
+                  judge0: { type: string }
+                  ai: { type: string }
