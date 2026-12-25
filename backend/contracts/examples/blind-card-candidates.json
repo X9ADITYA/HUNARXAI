@@ -1,0 +1,6 @@
+[
+  { "candidateCode": "C-7K2M", "total": 74, "breakdown": [], "integrity": "clear", "reason": { "en": "Strong SQL work.", "hi": "मजबूत SQL काम।" }, "inviteStatus": null },
+  { "candidateCode": "C-2B4N", "total": 55, "breakdown": [], "integrity": "clear", "reason": { "en": "Below pass mark.", "hi": "पास अंक से कम।" }, "inviteStatus": null },
+  { "candidateCode": "C-8M9P", "total": 68, "breakdown": [], "integrity": "reviewed", "reason": { "en": "Human review completed.", "hi": "मानवीय समीक्षा पूरी हुई।" }, "inviteStatus": "pending" },
+  { "candidateCode": "C-5D6R", "total": 61, "breakdown": [], "integrity": "clear", "reason": { "en": "Passed.", "hi": "पास हुआ।" }, "inviteStatus": null }
+]

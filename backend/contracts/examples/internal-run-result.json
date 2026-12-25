@@ -1,0 +1,6 @@
+{
+  "status": "ok",
+  "stdout": "Nashik|450",
+  "stderr": "",
+  "tests": [{ "name": "Sample 1", "passed": true }]
+}

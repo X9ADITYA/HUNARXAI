@@ -1,0 +1,8 @@
+{
+  "token": "demo-signed-token",
+  "user": {
+    "id": "student-a",
+    "type": "student",
+    "candidateCode": "C-7K2M"
+  }
+}

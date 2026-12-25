@@ -1,0 +1,9 @@
+{
+  "attemptId": "att_02",
+  "status": "failed",
+  "total": 59,
+  "passMark": 60,
+  "breakdown": [{ "skill": "SQL basics", "score": 12, "max": 20 }],
+  "feedback": [],
+  "attemptsLeft": 0
+}
