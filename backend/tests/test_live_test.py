@@ -13,7 +13,9 @@ pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL
 STEP = {"id": "point-param", "kind": "point", "seconds": 5, "prompt": {"en": "Point.", "hi": "दिखाइए।"}}
 
 
-def fake_integrity(path, payload):
+def fake_integrity(path, payload, timeout=10):
+    if path == "/integrity/live/review":
+        return {"flags": [], "aiReviewed": False, "needsReview": False}
     if path == "/integrity/live/steps":
         return {"public": {"code": "def f(a):\n    pass\n", "steps": [STEP]}, "private": {"secret": "1:6"}}
     if path == "/integrity/live/check":
@@ -25,6 +27,7 @@ def fake_integrity(path, payload):
 def setup(postgres_client, monkeypatch, tmp_path):  # noqa: F811
     client, sessions = postgres_client
     monkeypatch.setattr(live_test, "integrity_post_sync", fake_integrity)
+    monkeypatch.setattr(live_test, "SessionLocal", sessions)
     monkeypatch.setattr(get_settings(), "upload_dir", str(tmp_path))
     student = {"Authorization": "Bearer " + auth_token(client)}
     started = client.post("/api/live-tests", headers=student, json={"lang": "en", "consent": True})

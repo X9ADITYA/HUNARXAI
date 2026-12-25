@@ -35,6 +35,84 @@ components:
 security:
   - serviceKey: []
 paths:
+  /integrity/live/catalog:
+    get:
+      summary: Live tests
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /integrity/live/review:
+    post:
+      summary: Cheating signs in one test
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - events
+              properties:
+                events:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                video:
+                  type: string
+                mimeType:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - flags
+                - aiReviewed
+                - needsReview
+                properties:
+                  flags:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  aiReviewed:
+                    type: boolean
+                  needsReview:
+                    type: boolean
+  /integrity/live/suggest:
+    post:
+      summary: Suggest tests for a job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - description
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
   /integrity/live/steps:
     post:
       requestBody:
@@ -47,6 +125,8 @@ paths:
               - seed
               properties:
                 seed: &id001
+                  type: string
+                testId:
                   type: string
       responses:
         '200':

@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/hunarx"
     jwt_secret: str = "change-me"
     firebase_project_id: str = ""
+    reviewer_emails: str = ""
     integrity_mode: str = "fake"
     integrity_url: str = "http://localhost:8100"
     service_key: str = "change-me"

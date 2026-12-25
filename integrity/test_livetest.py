@@ -3,7 +3,7 @@ import livetest
 TEST = livetest.generate("seed-1")
 PRIVATE = TEST["private"]
 NEW = PRIVATE["rename"]["to"]
-RENAMED = livetest.CODE.replace("orders, city", "orders, " + NEW).replace("== city", "== " + NEW)
+RENAMED = livetest.PYTHON_1.replace("orders, city", "orders, " + NEW).replace("== city", "== " + NEW)
 
 
 def check(step, **answer):
@@ -24,11 +24,47 @@ def test_pointing():
 
 def test_rename_keeps_the_city_key_and_must_cover_every_use():
     assert check("rename", code=RENAMED)
-    assert not check("rename", code=livetest.CODE)
-    assert not check("rename", code=livetest.CODE.replace("orders, city", "orders, " + NEW))
+    assert not check("rename", code=livetest.PYTHON_1)
+    assert not check("rename", code=livetest.PYTHON_1.replace("orders, city", "orders, " + NEW))
 
 
 def test_remove_arguments():
     assert check("remove-args", code=RENAMED.replace("orders, " + NEW, ""))
     assert not check("remove-args", code=RENAMED)
     assert not check("remove-args", code="nothing here")
+
+
+def passes(test_id, step, **answer):
+    return livetest.check(livetest.generate("seed-1", test_id)["private"], step, answer)
+
+
+def test_python_level_2():
+    private = livetest.generate("seed-1", "python-2")["private"]
+    value = private["default"]["value"]
+    code = livetest.PYTHON_2
+    assert passes("python-2", "default", code=code.replace("limit)", f"limit={value})"))
+    assert not passes("python-2", "default", code=code)
+    assert passes("python-2", "count", code=code.replace("sorted(passed)", "len(passed)"))
+    assert not passes("python-2", "count", code=code)
+
+
+def test_sql_is_checked_by_its_result():
+    private = livetest.generate("seed-1", "sql-1")["private"]
+    wanted = private["filter"]["queries"][0]
+    assert passes("sql-1", "filter", code=wanted.lower() + ";")
+    assert not passes("sql-1", "filter", code=livetest.SQL_1)
+    assert passes("sql-1", "descending", code=wanted + " desc")
+    assert passes("sql-2", "count", code="select city, count(amount) as n from sales group by 1")
+    assert passes("sql-2", "having", code="SELECT city, COUNT(*) FROM sales GROUP BY city HAVING COUNT(*) >= 2")
+    assert not passes("sql-2", "having", code=livetest.SQL_2)
+
+
+def test_sql_cannot_change_or_read_anything_else():
+    for code in ("DROP TABLE sales", "ATTACH 'x.db' AS x", "PRAGMA table_info(sales)", "SELECT 1; SELECT 2",
+                 "WITH RECURSIVE a(n) AS (SELECT 1 UNION ALL SELECT n FROM a) SELECT count(*) FROM a"):
+        assert not passes("sql-1", "filter", code=code)
+
+
+def test_every_test_has_four_actions():
+    for item in livetest.catalog():
+        assert len(livetest.generate("x", item["id"])["public"]["steps"]) == 4

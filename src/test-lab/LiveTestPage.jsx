@@ -34,7 +34,7 @@ export default function LiveTestPage() {
   // The server issues the test before the camera is turned on, so a problem shows early.
   const prepare = async () => {
     try {
-      const started = api ?? (await startLiveTest(lang));
+      const started = api ?? (await startLiveTest(lang, new URLSearchParams(window.location.search).get('test') ?? undefined));
       setApi(started);
       return started;
     } catch (problem) {
@@ -161,7 +161,7 @@ export default function LiveTestPage() {
         <div className="space-y-4">
           <p>You will hear 4 short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask 3 questions about what an instruction means.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
-            Your camera, microphone and what you do on this screen are recorded to check for cheating. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
+            Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
           </p>
           {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
           <button type="button" onClick={allow} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
@@ -199,7 +199,8 @@ export default function LiveTestPage() {
               </li>
             ))}
           </ul>
-          <p className="text-sm">Checked and saved by the server. These actions do not count towards a score yet.</p>
+          <p className="text-sm">Checked and saved by the server. 3 of 4 passes the test. The automatic check of your recording takes a minute or two.</p>
+          <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Go to jobs and tests</Link>
           {outcome.videoUrl && (
             <>
               <video src={outcome.videoUrl} controls className="w-80 rounded-xl bg-black" />

@@ -187,12 +187,12 @@ export function Sidebar({
               <span className="hidden md:inline">Live code test</span>
             </Link>
             <Link
-              to="/login"
-              title="Sign in or out"
+              to="/student/jobs"
+              title="Jobs and tests"
               className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#2554E8] dark:text-[#89AEFF] whitespace-nowrap"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden md:inline">Sign in / out</span>
+              <Briefcase className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Jobs and tests</span>
             </Link>
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
               {renderGroup('My Blind ID · C-104', studentAccount)}
@@ -202,6 +202,10 @@ export function Sidebar({
 
         {workspaceRole === 'company' && (
           <>
+            <Link to="/employer" className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-bold text-[#2554E8] dark:text-[#89AEFF]">
+              <Briefcase className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Post jobs and hire</span>
+            </Link>
             {renderGroup(t.companyLabel, companyPrimary)}
             <div className="hidden md:block p-3.5 rounded-xl bg-[#EEF3FF] dark:bg-[#19274D] border border-[#D4E0FA] dark:border-[#2B407A] space-y-1.5">
               <p className="text-xs font-bold text-[#1B3FB8] dark:text-[#9AB7FF]">
@@ -216,6 +220,10 @@ export function Sidebar({
 
         {workspaceRole === 'reviewer' && (
           <>
+            <Link to="/reviewer" className="flex items-center justify-center md:justify-start gap-2 px-0 md:px-3 py-2.5 rounded-xl text-[13.5px] font-bold text-[#2554E8] dark:text-[#89AEFF]">
+              <Briefcase className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Flagged tests</span>
+            </Link>
             {renderGroup(t.reviewerLabel, reviewerPrimary)}
             <div className="hidden md:block p-3.5 rounded-xl bg-[#FFF3ED] dark:bg-[#36201D] border border-[#FBD3C3] dark:border-[#5D332B] space-y-1.5">
               <p className="text-xs font-bold text-[#C84316] dark:text-[#FFA283]">

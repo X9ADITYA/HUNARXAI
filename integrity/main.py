@@ -9,6 +9,7 @@ import config
 import judge0
 import live
 import livetest
+import review
 import runner
 import scoring
 import tasks
@@ -120,6 +121,18 @@ def evaluate(request: EvaluateRequest):
 
 class LiveStepsRequest(BaseModel):
     seed: str
+    testId: str = "python-1"
+
+
+class LiveReviewRequest(BaseModel):
+    events: list
+    video: str = ""
+    mimeType: str = "video/webm"
+
+
+class SuggestRequest(BaseModel):
+    title: str
+    description: str
 
 
 class LiveCheckRequest(BaseModel):
@@ -130,7 +143,24 @@ class LiveCheckRequest(BaseModel):
 
 @app.post("/integrity/live/steps", dependencies=[Depends(require_key)])
 def live_steps(request: LiveStepsRequest):
-    return livetest.generate(request.seed)
+    if request.testId not in livetest.TESTS:
+        raise HTTPException(status_code=404, detail="Unknown test")
+    return livetest.generate(request.seed, request.testId)
+
+
+@app.get("/integrity/live/catalog", dependencies=[Depends(require_key)])
+def live_catalog():
+    return {"tests": livetest.catalog(), "passMark": livetest.PASS_MARK}
+
+
+@app.post("/integrity/live/review", dependencies=[Depends(require_key)])
+def live_review(request: LiveReviewRequest):
+    return review.review(request.events, request.video, request.mimeType)
+
+
+@app.post("/integrity/live/suggest", dependencies=[Depends(require_key)])
+def live_suggest(request: SuggestRequest):
+    return review.suggest(request.title, request.description, livetest.catalog())
 
 
 @app.post("/integrity/live/check", dependencies=[Depends(require_key)])

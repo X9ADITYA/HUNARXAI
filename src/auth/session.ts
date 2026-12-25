@@ -1,6 +1,6 @@
 // Who is signed in. The token is our backend's, not Firebase's.
 
-export type Session = { token: string; user: { id: string; type: 'student' | 'employer' | 'reviewer'; candidateCode: string | null } };
+export type Session = { token: string; user: { id: string; type: 'student' | 'employer' | 'reviewer'; candidateCode: string | null; name?: string } };
 
 const TOKEN = 'benchwork_token'; // the name the API client already reads
 const USER = 'hunarx_user';

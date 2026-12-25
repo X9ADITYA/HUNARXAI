@@ -41,6 +41,8 @@ export async function signIn(method: Method, accountType: 'student' | 'employer'
   });
   const body = await reply.json().catch(() => null);
   if (!reply.ok) throw new Error(body?.error?.message ?? `Sign-in failed (${reply.status})`);
+  // Their own name, kept only on their own device, to show who is signed in.
+  body.user.name = credential.user.displayName ?? '';
   saveSession(body);
   return body;
 }

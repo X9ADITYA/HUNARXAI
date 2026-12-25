@@ -96,6 +96,284 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/hiring/tests:
+    get:
+      summary: Live tests a job can require
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - tests
+                - passMark
+                properties:
+                  tests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  passMark:
+                    type: integer
+  /api/hiring/suggest:
+    post:
+      summary: Suggest tests for a job (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - tests
+                - why
+                - source
+                properties:
+                  tests:
+                    type: array
+                    items:
+                      type: string
+                  why:
+                    type: string
+                  source:
+                    type: string
+  /api/hiring/jobs:
+    get:
+      summary: Own jobs (employer) or all jobs and my progress (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - title
+                  - company
+                  - description
+                  - tests
+                  properties:
+                    id:
+                      type: string
+                    title:
+                      type: string
+                    company:
+                      type: string
+                    description:
+                      type: string
+                    tests:
+                      type: array
+                      items:
+                        type: string
+                    applicants:
+                      type: integer
+                    states:
+                      type: object
+                      additionalProperties: true
+                    applied:
+                      type: boolean
+                    canApply:
+                      type: boolean
+    post:
+      summary: Create a job with required tests (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - company
+              - tests
+              properties:
+                title:
+                  type: string
+                company:
+                  type: string
+                description:
+                  type: string
+                tests:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - title
+                - company
+                - description
+                - tests
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                  company:
+                    type: string
+                  description:
+                    type: string
+                  tests:
+                    type: array
+                    items:
+                      type: string
+  /api/hiring/jobs/{id}/apply:
+    post:
+      summary: Apply with passed tests (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - applicationId
+                properties:
+                  applicationId:
+                    type: string
+  /api/hiring/jobs/{id}/applicants:
+    get:
+      summary: Anonymous applicants (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - candidateCode
+                  - results
+                  - integrity
+                  - inviteStatus
+                  - inviteId
+                  properties:
+                    candidateCode:
+                      type: string
+                    results:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    integrity:
+                      type: string
+                    inviteStatus:
+                      type: string
+                      nullable: true
+                    inviteId:
+                      type: string
+                      nullable: true
+  /api/hiring/reviews:
+    get:
+      summary: Tests waiting for a person (reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /api/hiring/reviews/{id}:
+    post:
+      summary: Decide a flagged test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              - note
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - clear
+                  - confirm
+                note:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - status
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+  /api/hiring/reviews/{id}/recording:
+    get:
+      summary: Recording of a flagged test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
   /api/auth/firebase:
     post:
       summary: Exchange a Firebase sign-in for our token
@@ -174,6 +452,8 @@ paths:
                   type: boolean
                   enum:
                   - true
+                testId:
+                  type: string
       responses:
         '200':
           description: OK

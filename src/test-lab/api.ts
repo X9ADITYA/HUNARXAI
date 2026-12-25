@@ -32,7 +32,7 @@ export async function retry<T>(work: () => Promise<T>, tries = 3, waitMs = 1000)
   }
 }
 
-export async function startLiveTest(lang: Lang) {
+export async function startLiveTest(lang: Lang, testId = 'python-1') {
   const json = { 'Content-Type': 'application/json' };
   const session = loadSession();
   if (session && session.user.type !== 'student') throw new Error('Sign in with a student account to take the test.');
@@ -44,7 +44,7 @@ export async function startLiveTest(lang: Lang) {
   const post = (path: string, body?: unknown) =>
     send(path, { method: 'POST', headers: { ...auth, ...json }, body: body === undefined ? undefined : JSON.stringify(body) });
 
-  const test: { id: string; code: string; steps: Step[] } = await post('/api/live-tests', { lang, consent: true });
+  const test: { id: string; code: string; steps: Step[] } = await post('/api/live-tests', { lang, consent: true, testId });
   const root = `/api/live-tests/${test.id}`;
   return {
     ...test,
