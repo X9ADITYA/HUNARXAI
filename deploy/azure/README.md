@@ -1,13 +1,13 @@
 # Deploying on Azure
 
 One VM runs the backend, integrity service, PostgreSQL and Caddy (HTTPS).
-The website stays on Firebase Hosting. Not yet run on Azure.
+The website stays on Firebase Hosting. 
 
 Needs: Azure CLI (`az login` done) and your local `.env`. Commit your code first:
 only committed files are sent.
 
 VM created on 25 Dec 2026: `hunarx-9329.eastasia.cloudapp.azure.com` (skip step 1).
-The servers are not confirmed running yet. Deploy from the PC that created the
+The servers are running (Judge0 is not installed) and the website points at them. Deploy from the PC that created the
 VM: it has the SSH key and the server `.env`.
 
 From this folder, in PowerShell:
@@ -23,7 +23,7 @@ Then point the website at it, from the repository root:
     $env:VITE_API_URL = "https://<address>"
     $env:VITE_USE_MOCKS = "false"
     npm run build
-    firebase deploy --only hosting
+    firebase deploy --only hosting --account <the account that owns hunarx-96baa>
 
 ## Code runner (Judge0)
 
