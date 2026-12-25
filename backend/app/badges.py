@@ -4,6 +4,7 @@ Nothing is stored. A badge disappears by itself if a reviewer stops a test from 
 
 - A skill badge is one test: skill and level. Its id is the test's id. A higher level
   also covers the lower ones, so SQL level 2 is enough for a job that asks for level 1.
+- A person can approve a try whose score was too low, when the student asks for it.
 - A count badge ("tests-2") is for passing that many different tests.
 - The discussion badge is for finishing a group discussion. The AI's percent there never decides it.
 """
@@ -12,21 +13,30 @@ from typing import Any
 from app.models import LiveTest
 
 COUNTS = ("clear", "cleared")  # review states in which a passed test can be used
-WAITING = ("processing", "needs_review")
+APPROVED = "approved"  # a person gave the badge although the score was too low; the score stays as it is
+REQUESTED = "requested"  # the student asked for that person: the only way to a human review
+WAITING = ("processing", REQUESTED)
 DISCUSSION = "discussion"
-SKILLS = {"sql": "SQL"}  # names that are not just a capital letter
+SKILLS = {"sql": "SQL", "javascript": "JavaScript"}  # names that are not just a capital letter
 
 
 def actions_done(test: LiveTest) -> int:
     return sum(1 for state in test.steps.values() if state.get("passed"))
 
 
+def counts(test: LiveTest, pass_mark: int = 3) -> bool:
+    """Whether this one try earns its badge."""
+    if test.finished_at is None:
+        return False
+    return test.review_status == APPROVED or (test.review_status in COUNTS and actions_done(test) >= pass_mark)
+
+
 def test_state(tests: list[LiveTest], pass_mark: int = 3) -> str:
     """Where one student stands on one test, over all their tries."""
-    good = [t for t in tests if t.finished_at is not None and actions_done(t) >= pass_mark]
-    if any(t.review_status in COUNTS for t in good):
+    if any(counts(t, pass_mark) for t in tests):
         return "passed"
-    if any(t.review_status in WAITING for t in good):
+    if any(t.finished_at is not None and t.review_status in WAITING
+           and (t.review_status == REQUESTED or actions_done(t) >= pass_mark) for t in tests):
         return "checking"
     return "not_passed"
 

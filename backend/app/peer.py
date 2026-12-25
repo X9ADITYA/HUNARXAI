@@ -75,7 +75,7 @@ Sequence = Annotated[int, PathParameter(ge=0, lt=10_000)]  # may jump, for examp
 
 
 class NewSession(BaseModel):
-    track: Literal["web", "data"]
+    track: Literal["web", "python", "data"]
     startsAt: AwareDatetime
     pace: Literal["full", "quick"]
 
@@ -86,7 +86,7 @@ class JoinRequest(BaseModel):
 
 
 class NewRoom(JoinRequest):
-    track: Literal["web", "data"]
+    track: Literal["web", "python", "data"]
     pace: Literal["full", "quick"]
 
 
@@ -819,7 +819,12 @@ def _make_report(group_id: str, claimed: datetime) -> None:
         # When a repeated run fails, the earlier reports stay in use.
         usable = all(member.report for member in members)
         group.report_status, group.report_at = "ready" if usable else "failed", utc_now()
+        students_done = [member.user_id for member in members] if ready else []
         db.commit()
+    from app.scoring import score_student  # it needs this module too
+
+    for student_id in students_done:
+        score_student(student_id, SessionLocal, integrity_post_sync)
 
 
 def report_of(member: PeerMember, group: PeerGroup | None) -> dict[str, Any]:

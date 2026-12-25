@@ -43,8 +43,65 @@ def test_answer_needs_an_open_step_and_is_marked_by_the_server(setup):
     answer = root + "/steps/point-param/answer"
     assert client.post(answer, headers=student, json={"target": "1:6"}).status_code == 409
     assert client.post(root + "/steps/point-param/open", headers=student).json() == {"seconds": 5}
-    assert client.post(answer, headers=student, json={"target": "1:0"}).json() == {"passed": False}
-    assert client.post(answer, headers=student, json={"target": "1:6"}).json() == {"passed": True}
+    assert client.post(answer, headers=student, json={}).status_code == 422  # not an answer yet
+    for target in ("1:6", "1:6", "1:0"):  # sending it again changes nothing
+        assert client.post(answer, headers=student, json={"target": target}).json() == {"passed": True}
+
+
+def test_a_wrong_place_is_final(setup):
+    client, sessions, student, root, _ = setup
+    step = root + "/steps/point-param"
+    client.post(step + "/open", headers=student)
+    for target in ("1:0", "1:6"):
+        assert client.post(step + "/answer", headers=student, json={"target": target}).json() == {"passed": False}
+    assert client.post(step + "/open", headers=student).status_code == 409
+    with sessions() as db:
+        state = db.get(LiveTest, root.rsplit("/", 1)[1]).steps["point-param"]
+    assert state["answered"] is True and state["target"] == "1:0" and "seconds" not in state
+    assert client.post(root + "/finish", headers=student, json={"chunks": 0}).json()["results"][0]["passed"] is False
+
+
+def test_the_first_of_two_answers_at_once_wins(setup, monkeypatch):
+    client, sessions, student, root, _ = setup
+    client.post(root + "/steps/point-param/open", headers=student)
+
+    def slow_check(path, payload, timeout=10):
+        with sessions() as db:  # the other answer is stored while this one is being checked
+            row = db.get(LiveTest, root.rsplit("/", 1)[1])
+            row.steps = {"point-param": {**row.steps["point-param"], "answered": True, "target": "1:0"}}
+            db.commit()
+        return {"passed": True}
+
+    monkeypatch.setattr(live_test, "integrity_post_sync", slow_check)
+    assert client.post(root + "/steps/point-param/answer", headers=student, json={"target": "1:6"}).json() == {"passed": False}
+
+
+def test_an_edit_may_be_wrong_until_it_is_right(setup):
+    client, sessions, student, root, _ = setup
+    with sessions() as db:
+        row = db.get(LiveTest, root.rsplit("/", 1)[1])
+        row.public = {**row.public, "steps": [{**STEP, "kind": "edit"}]}
+        db.commit()
+    client.post(root + "/steps/point-param/open", headers=student)
+    for target, passed in (("1:0", False), ("1:6", True)):  # the fake check looks at the target only
+        assert client.post(root + "/steps/point-param/answer", headers=student, json={"target": target, "code": "x"}).json() == {"passed": passed}
+
+
+def test_mouse_positions_are_kept_but_not_sent_to_the_check(setup, monkeypatch):
+    client, sessions, student, root, _ = setup
+    sent = []
+
+    def review(path, payload, timeout=10):
+        sent.extend(payload["events"])
+        return {"flags": [], "aiReviewed": False, "needsReview": False}
+
+    monkeypatch.setattr(live_test, "integrity_post_sync", review)
+    events = [{"seq": n, "t": n, "type": kind} for n, kind in enumerate(("camera_on", "pointer", "select", "pick", "typed"))]
+    client.post(root + "/events", headers=student, json={"events": events})
+    client.post(root + "/finish", headers=student, json={"chunks": 0})
+    assert sent == events[:1]
+    with sessions() as db:
+        assert db.get(LiveTest, root.rsplit("/", 1)[1]).events == events
 
 
 def test_a_late_answer_does_not_count(setup):

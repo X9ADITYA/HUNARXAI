@@ -215,3 +215,4 @@ vault and are never shown here. Every reply has `Cache-Control: no-store`.
   nothing. Its fixed lines are in `src/peer/moderator.json`; run `scripts/make_audio.py` after changing one. A question written
   live has no recording, so it is shown on screen.
 - **Badge:** finishing a discussion with enough speech to judge gives the `discussion` badge. The percent does not matter.
+- **Python basics** (`python`): short, simple snippets, the default topic. Full pace gives 5 minutes to teach and 5 for doubts, each.

@@ -350,7 +350,7 @@ Résumé baseline formula, shown openly on screen: college tier 50, marks 30, r�
 
 A camera and microphone check, then spoken micro-actions on a shown piece of code, with timers and up to 3 repeats. Computer only; no phone version. Route: `/student/live-test`, code in `/src/test-lab/`.
 
-Current state: the server issues the test, checks each action and stores the log and recording (`/api/live-tests`, tables `app.live_tests`, files in `UPLOAD_DIR`). Actions are not scored, and reviewers cannot see them yet. Where this conflicts with sections 1 to 10, ask Abhishek.
+Current state: the server issues the test, checks each action and stores the log and recording (`/api/live-tests`, tables `app.live_tests`, files in `UPLOAD_DIR`). Where this conflicts with sections 1 to 10, ask Abhishek.
 
 Login: Firebase (Google or email) at `/login`; the backend checks the Firebase token and issues its own (`POST /api/auth/firebase`). Demo login still works for seeded users. Without the `VITE_FIREBASE_*` settings the test signs in as `student-a`.
 
@@ -361,8 +361,8 @@ Note: the frontend is at the repository root, not in `/frontend`.
 ## 12. Job requirements and review
 
 - Employers pick which badges a job needs (`/employer`); students apply only after earning them (`/student/jobs`). A live test is passed with 3 of 4 actions. Badges: see section 13.
-- Four tests: Python and SQL, two levels each (`integrity/livetest.py`). Student SQL runs read-only in an in-memory database.
-- After a test, `integrity/review.py` applies screen rules and asks Gemini to watch the recording. Flags go to `/reviewer`; only a person can stop a test from counting. If Gemini is unreachable the rules still apply and the result is marked as not AI-reviewed.
+- Six tests: Python, SQL and JavaScript, two levels each (`integrity/livetest.py`). Student SQL runs read-only in an in-memory database.
+- After a test, `integrity/review.py` applies screen rules and asks Gemini to watch the recording. Flags are information for the admin and never hold a test back. A passed test gives its badge as soon as this check ends.
 - Reviewers are the verified emails in `REVIEWER_EMAILS`, or the demo reviewer on a local setup.
 
 ## 13. Voice in the live test
@@ -461,3 +461,13 @@ Not done: editing a job after posting, email or SMS notices, and messages inside
 - Employers see new applications under the bell on `/employer` (`/api/hiring/notifications`, codes only).
 - Admin: `POST /api/admin/students/{code}/analysis` scores a student as the average of the best result in each test. The AI writes the text only.
 - Friends start a group discussion at any time with a room code. See the end of `contracts/peer-teaching.md`.
+
+## 18. Admin code, submitting and answers (25 Dec 2026)
+
+- `/admin` opens with `ADMIN_CODE` (`POST /api/auth/admin-code`), from the Admin button at the top right, or with a reviewer account. The code gives the reviewer account `admin`; its token stays in that browser tab. Everyone who knows the code can watch the recordings.
+- Live test, point steps: a click selects, "Submit answer" sends it, and the first submitted answer is final, also on the server. If the time ends first, the selected word is sent, or else the one under the mouse.
+- After the last step the student presses "Submit my test". Until then the test counts as not submitted.
+- The admin replays mouse, selections and typing together with the video (`GET /api/admin/live-tests/{id}/replay`).
+- A person reviews a live test only when its student asks (`POST /api/results/live-tests/{id}/ask-review`, once, below the pass mark). Approving gives the badge; the score never changes. The queue is `/reviewer`.
+- The AI scoring of a student (`backend/app/scoring.py`) runs by itself after each checked test and each discussion report.
+- The seed adds four open made-up jobs (`OPEN_JOBS` in `backend/app/seed.py`), also online.

@@ -187,7 +187,7 @@ def live_check(request: LiveCheckRequest):
 
 
 class PeerChallengesRequest(BaseModel):
-    track: Literal["web", "data"]
+    track: Literal["web", "python", "data"]
     seed: str
     ai: bool
 

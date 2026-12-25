@@ -1,8 +1,9 @@
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
 from app.identity_vault import seed_people
-from app.models import Job, Lesson, Role, User
+from app.models import Job, Lesson, LiveTest, Role, User
 
 
 DEMO_USERS = [
@@ -19,6 +20,19 @@ PEOPLE = [
     ("student-b", "C-2B4N", "Riya Sharma", "riya@example.com", "9000000002", "Known Institute", 1, 88.0, "SQL Tableau"),
     ("student-c", "C-8M9P", "Kabir Rao", "kabir@example.com", "9000000003", "Tier Two College", 2, 72.0, "Python Excel"),
     ("student-d", "C-5D6R", "Meera Singh", "meera@example.com", "9000000004", "Unranked College", 0, 70.0, "SQL Python"),
+]
+
+
+# Made-up jobs, so that a new student never finds an empty list: id, title, company, description, badges, place, kind, pay.
+OPEN_JOBS = [
+    ("demo-python", "Python Trainee", "Neelgiri Softworks (made up)", "Read and fix small Python functions with a senior developer.",
+     ["python-1"], "Pune", "internship", "₹15,000 a month"),
+    ("demo-data", "Junior Data Analyst", "Saffron Retail Labs (made up)", "Write SQL queries and small Python scripts for sales reports.",
+     ["sql-1", "python-1"], "Bengaluru", "full_time", "₹4.2 lakh a year"),
+    ("demo-frontend", "Frontend Developer", "Peepal Digital (made up)", "Build web pages in JavaScript and explain your code to the team.",
+     ["javascript-1", "discussion"], "Remote", "full_time", "₹5 lakh a year"),
+    ("demo-reports", "Reporting Associate", "Kaveri Logistics (made up)", "Summarise delivery data in SQL and present it to other teams.",
+     ["sql-2", "discussion"], "Hyderabad", "contract", "₹30,000 a month"),
 ]
 
 
@@ -52,6 +66,13 @@ def seed_demo(db: Session) -> None:
         job = db.get(Job, "job-1")
         job.employer_id = "employer-1"
         job.keywords = ["SQL", "Python", "data cleaning"]
+
+    for job_id, title, company, description, badges, location, work_type, pay in OPEN_JOBS:
+        if db.get(Job, job_id) is None:  # one that was closed or changed stays as it is
+            db.add(Job(id=job_id, title=title, company=company, description=description, tests=badges, location=location,
+                       work_type=work_type, pay=pay, role_id=None, employer_id="employer-1", keywords=[]))
+    # Tests from when a flag still held them back. Now only the student asks for a person.
+    db.execute(update(LiveTest).where(LiveTest.review_status == "needs_review").values(review_status="clear"))
 
     lesson_data = [
         ("lesson-1", "SQL basics", "Learn SELECT and WHERE.", "SELECT * FROM sales"),
