@@ -7,12 +7,13 @@ SUNDAY_SLOTS = ((11, "web"), (16, "data"), (19, "web"))
 
 SUBJECTS = {
     "web": [{"en": "Frontend", "hi": "फ्रंटएंड"}, {"en": "Backend", "hi": "बैकएंड"}],
+    "python": [{"en": "Python basics", "hi": "पाइथन बेसिक्स"}],
     "data": [{"en": "Python", "hi": "पाइथन"}, {"en": "SQL", "hi": "एसक्यूएल"}],
 }
 
 SEGMENT_SECONDS = {"full": 20, "quick": 8}
 SECONDS = {
-    "full": {"prepare": 60, "teach": 150, "doubts": 90, "explain": 75, "answer": 45},
+    "full": {"prepare": 60, "teach": 300, "doubts": 300, "explain": 75, "answer": 45},
     "quick": {"prepare": 15, "teach": 40, "doubts": 30, "explain": 30, "answer": 25},
 }
 # Kind, and the position in the pair of the student who teaches.

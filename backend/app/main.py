@@ -70,6 +70,7 @@ from app.models import (
 from app.permissions import require_type
 from app.request_limits import RequestBodyLimitMiddleware
 from app.schemas import (
+    AdminCodeRequest,
     AttemptCreateRequest,
     DemoLoginRequest,
     FirebaseLoginRequest,
@@ -379,6 +380,29 @@ def demo_login(
         "token": create_token(user),
         "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
     }
+
+
+MAX_CODE_TRIES = 10  # in one minute, for everyone together, so changing address does not help guessing
+
+
+def _plain_code(value: str) -> bytes:
+    return "".join(c for c in value.lower() if c.isalnum()).encode("utf-8")
+
+
+@app.post("/api/auth/admin-code")
+def admin_code_login(payload: AdminCodeRequest, db: Session = Depends(get_db)):
+    """The admin panel's code. It gives a reviewer account of its own."""
+    wanted = _plain_code(get_settings().admin_code)
+    if not wanted:
+        return api_error("WRONG_STATE", "The admin code is not set up on the server.")
+    if _login_attempt_count(db, "admin-code", utc_now()) > MAX_CODE_TRIES:
+        return api_error("WRONG_STATE", "Too many tries. Wait a minute and try again.")
+    if not secrets.compare_digest(_plain_code(payload.code), wanted):
+        return api_error("UNAUTHENTICATED", "This code is not right.")
+    db.execute(pg_insert(User).values(id="admin", type="reviewer", candidate_code=None).on_conflict_do_nothing())
+    db.commit()
+    user = db.get(User, "admin")
+    return {"token": create_token(user), "user": {"id": user.id, "type": user.type, "candidateCode": None}}
 
 
 def _new_candidate_code(db: Session) -> str:

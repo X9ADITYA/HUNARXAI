@@ -156,6 +156,7 @@ paths:
                   type: string
                   enum:
                   - web
+                  - python
                   - data
                 pace:
                   type: string
@@ -325,7 +326,13 @@ paths:
                 required:
                 - liveTests
                 - discussions
+                - analysis
                 properties:
+                  analysis:
+                    description: The AI scoring over all tests, or null before the first one
+                    nullable: true
+                    type: object
+                    additionalProperties: true
                   liveTests:
                     type: array
                     items:
@@ -335,6 +342,93 @@ paths:
                     type: array
                     items:
                       type: object
+                      additionalProperties: true
+  /api/results/live-tests/{id}/ask-review:
+    post:
+      summary: Ask a person to look at an own test that was not passed. Once for each test
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The score stays as it is
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, reviewStatus]
+                properties:
+                  id:
+                    type: string
+                  reviewStatus:
+                    type: string
+                    enum: [requested]
+  /api/results/live-tests/{id}/recording:
+    get:
+      summary: Recording of a live test (the student who took it)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/results/live-tests/{id}/replay:
+    get:
+      summary: Mouse, answers and typing of a live test (the student who took it)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, steps, events]
+                properties:
+                  code:
+                    type: string
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, prompt]
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [point, edit]
+                        prompt:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  events:
+                    description: In order of time. `t` is milliseconds since the test began. Which other fields are there depends on `type`.
+                    type: array
+                    items:
+                      type: object
+                      required: [t, type]
+                      properties:
+                        t:
+                          type: number
+                        type:
+                          type: string
                       additionalProperties: true
   /api/hiring/notifications:
     get:
@@ -529,6 +623,53 @@ paths:
               schema:
                 type: string
                 format: binary
+  /api/admin/live-tests/{id}/replay:
+    get:
+      summary: Mouse, answers and typing of a live test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, steps, events]
+                properties:
+                  code:
+                    type: string
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, prompt]
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [point, edit]
+                        prompt:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  events:
+                    description: In order of time. `t` is milliseconds since the test began. Which other fields are there depends on `type`.
+                    type: array
+                    items:
+                      type: object
+                      required: [t, type]
+                      properties:
+                        t:
+                          type: number
+                        type:
+                          type: string
+                      additionalProperties: true
   /api/admin/live-tests/{id}/recheck:
     post:
       summary: Run the automatic check again (reviewer)
@@ -617,6 +758,7 @@ paths:
                   type: string
                   enum:
                   - web
+                  - python
                   - data
                 startsAt:
                   type: string
@@ -1537,6 +1679,58 @@ paths:
               schema:
                 type: string
                 format: binary
+  /api/auth/admin-code:
+    post:
+      summary: Open the admin panel with its code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        default:
+          $ref: '#/components/responses/Error'
+        '200':
+          description: Signed demo login
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - user
+                properties:
+                  token:
+                    type: string
+                  user:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - candidateCode
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        enum:
+                        - student
+                        - employer
+                        - reviewer
+                      candidateCode:
+                        type: string
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/auth/firebase:
     post:
       summary: Exchange a Firebase sign-in for our token
@@ -1668,7 +1862,7 @@ paths:
           $ref: '#/components/responses/Error'
   /api/live-tests/{id}/steps/{stepId}/answer:
     post:
-      summary: Check one action
+      summary: Check one action. The first answer to a point step is final
       parameters:
       - *id002
       - *id003

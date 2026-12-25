@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me"
     firebase_project_id: str = ""
     reviewer_emails: str = ""
+    # Opens the admin panel without an account. Blank turns it off. Case, spaces and signs do not matter.
+    admin_code: str = ""
     integrity_mode: str = "fake"
     integrity_url: str = "http://localhost:8100"
     service_key: str = "change-me"

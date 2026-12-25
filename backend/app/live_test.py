@@ -26,7 +26,8 @@ router = APIRouter(prefix="/api/live-tests")
 MAX_OPENS = 4  # the instruction and three repeats
 GRACE_SECONDS = 5  # for the network
 MAX_PAUSE_SECONDS = 240  # voice questions pause the timer in the browser; one answer can take half a minute
-MAX_EVENTS = 5000
+MAX_EVENTS = 12_000  # twenty minutes of mouse positions, ten a second
+REPLAY_ONLY = {"pointer", "select", "pick", "typed"}  # log entries for the admin's replay, not for the automatic check
 MAX_CHUNKS = 720  # one hour of five-second pieces
 MAX_RECORDING_BYTES = 100 * 1024 * 1024
 MAX_VOICE_TOKENS = 6
@@ -90,27 +91,30 @@ def recording_path(test_id: str) -> Path:
 
 
 def review_recording_and_log(test_id: str) -> None:
-    """Runs after the reply. If the check itself fails, a person looks instead."""
+    """Runs after the reply. Flags are for the admin to read: they never hold a test back."""
     with SessionLocal() as db:
         test = db.get(LiveTest, test_id)
-        events = list(test.events)
+        events = [entry for entry in test.events if entry.get("type") not in REPLAY_ONLY]
     path = recording_path(test_id)
     # Larger recordings cannot be sent in one request; a reviewer still has the file.
     small = path.exists() and path.stat().st_size <= 14 * 1024 * 1024
     video = base64.b64encode(path.read_bytes()).decode() if small else ""
     try:
         reply = integrity_post_sync("/integrity/live/review", {"events": events, "video": video}, timeout=120)
-        status = "needs_review" if reply["needsReview"] else "clear"
         flags, ai_reviewed = reply["flags"], reply["aiReviewed"]
     except (IntegrityUnavailable, KeyError):
-        status, ai_reviewed = "needs_review", False
+        ai_reviewed = False
         flags = [{"code": "NOT_CHECKED", "severity": "medium", "source": "system",
                   "reason": {"en": "The automatic check did not run.", "hi": "स्वचालित जाँच नहीं चली।"}}]
     with SessionLocal() as db:
         test = db.get(LiveTest, test_id, with_for_update=True)
         if test.review_status == "processing":  # a reviewer may have decided already
-            test.review_status, test.flags, test.ai_reviewed = status, flags, ai_reviewed
+            test.review_status, test.flags, test.ai_reviewed = "clear", flags, ai_reviewed
             db.commit()
+        student_id = test.user_id
+    from app.scoring import score_student  # it needs this module too
+
+    score_student(student_id, SessionLocal, integrity_post_sync)
 
 
 def _public_step(test: LiveTest, step_id: str) -> dict[str, Any]:
@@ -141,7 +145,7 @@ def open_step(live_test_id: TestId, step_id: StepId, db: Session = Depends(get_d
     test = _owned(db, live_test_id, user)
     step = _public_step(test, step_id)
     state = test.steps.get(step_id, {"opens": 0, "passed": False})
-    if state["passed"] or state["opens"] >= MAX_OPENS:
+    if state["passed"] or state.get("answered") or state["opens"] >= MAX_OPENS:
         return api_error("WRONG_STATE", "This step cannot be started again.")
     order = [item["id"] for item in test.public["steps"]]
     if any(later in test.steps for later in order[order.index(step_id) + 1:]):
@@ -162,11 +166,13 @@ def answer_step(
 ):
     test = _owned(db, live_test_id, user, lock=False)
     step = _public_step(test, step_id)
+    if step["kind"] == "point" and not payload.target:
+        return api_error("VALIDATION", "Choose a place in the code.")
     state = test.steps.get(step_id)
     if state is None:
         return api_error("WRONG_STATE", "Start the step first.")
-    if state["passed"]:
-        return {"passed": True}
+    if state["passed"] or state.get("answered"):
+        return {"passed": state["passed"]}
     elapsed = (utc_now() - _parse(state["openedAt"])).total_seconds()
     paused = min(payload.pausedSeconds, MAX_PAUSE_SECONDS)
     if elapsed > step["seconds"] + paused + GRACE_SECONDS:
@@ -179,9 +185,17 @@ def answer_step(
     except IntegrityUnavailable:
         return api_error("RUNNER_BUSY", "The test service is unavailable. Try again.")
     passed = reply.get("passed") is True
-    if passed:
+    final = step["kind"] == "point"  # the first submitted place counts, right or wrong; an edit is checked while typing
+    if passed or final:
         _lock(db, test)
-        state = {**test.steps[step_id], "passed": True, "seconds": round(max(elapsed - paused, 0), 1), "pausedSeconds": round(paused, 1)}
+        state = test.steps[step_id]
+        if state["passed"] or state.get("answered"):  # another answer was stored while this one was checked
+            return {"passed": state["passed"]}
+        state = {**state, "passed": passed}
+        if final:
+            state |= {"answered": True, "target": payload.target}
+        if passed:
+            state |= {"seconds": round(max(elapsed - paused, 0), 1), "pausedSeconds": round(paused, 1)}
         test.steps = {**test.steps, step_id: state}
         db.commit()
     return {"passed": passed}

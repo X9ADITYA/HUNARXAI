@@ -100,7 +100,7 @@ def peer_session(panel):
 def test_only_a_reviewer_may_look_or_recheck(panel):
     test_id = panel.live_test(1)
     for who, expected in (("student-a", 403), ("employer-1", 403)):
-        for path in ("students", f"students/{CODE}", f"live-tests/{test_id}/recording"):
+        for path in ("students", f"students/{CODE}", f"live-tests/{test_id}/recording", f"live-tests/{test_id}/replay"):
             assert panel.get(path, who).status_code == expected
         for path in (f"live-tests/{test_id}/recheck", f"peer-sessions/peer_{'0' * 32}/students/{CODE}/recheck"):
             assert panel.post(path, who).status_code == expected
@@ -115,7 +115,7 @@ def test_the_list_counts_each_kind_of_work(panel):
     panel.live_test(1, "clear")
     panel.live_test(2, "cleared")
     panel.live_test(3, "confirmed")
-    panel.live_test(4, "needs_review")
+    panel.live_test(4, "requested")
     panel.live_test(5, "clear", passed=2)
     panel.live_test(6, None)
     panel.world.session(["student-a", "student-b"])
@@ -158,7 +158,7 @@ def test_one_student_shows_every_test(panel):
     assert [(a["number"], a["status"], a["total"], len(a["breakdown"])) for a in student["attempts"]] == [(2, "passed", 74, 1), (1, "in_progress", None, 0)]
     assert set(student["attempts"][0]) == {"id", "roleId", "number", "status", "startedAt", "total", "breakdown"}
     test = student["liveTests"][0]
-    assert set(test) == {"id", "testId", "createdAt", "finishedAt", "done", "of", "passed", "reviewStatus", "aiReviewed", "flags", "reviewNote", "results", "hasRecording", "score"}
+    assert set(test) == {"id", "testId", "createdAt", "finishedAt", "done", "of", "passed", "reviewStatus", "aiReviewed", "flags", "reviewNote", "results", "hasRecording", "hasMouse", "score"}
     assert (test["done"], test["of"], test["passed"], test["reviewNote"], test["hasRecording"]) == (3, 4, True, "Looked fine.", False)
     assert test["results"][0] == {"id": "s0", "prompt": STEPS[0]["prompt"], "passed": True, "seconds": 3.5, "repeats": 1}
     assert test["results"][3]["passed"] is False
@@ -175,7 +175,7 @@ def test_no_identity_and_no_hidden_data_leaves(panel):
     test_id = panel.live_test(1, "clear")
     session_id = peer_session(panel)
     panel.get(f"students/{CODE}")  # makes the report
-    replies = [panel.get("students"), panel.get(f"students/{CODE}"), panel.recheck(test_id),
+    replies = [panel.get("students"), panel.get(f"live-tests/{test_id}/replay"), panel.get(f"students/{CODE}"), panel.recheck(test_id),
                panel.post(f"peer-sessions/{session_id}/students/{CODE}/recheck")]
     with panel.sessions() as db:
         challenge = db.scalar(select(PeerGroup.challenges))[0]["private"]
@@ -207,10 +207,10 @@ def test_a_recheck_replaces_the_result_but_not_the_score(panel):
     reply = panel.recheck(test_id)
     assert reply.json() == {"id": test_id, "status": "processing"}
     test = panel.get(f"students/{CODE}").json()["liveTests"][0]
-    assert (test["reviewStatus"], test["aiReviewed"], test["flags"], test["done"]) == ("needs_review", True, [PASTE], 4)
+    assert (test["reviewStatus"], test["aiReviewed"], test["flags"], test["done"]) == ("clear", True, [PASTE], 4)
     panel.down = True
     assert panel.recheck(test_id).status_code == 200
-    assert panel.status(test_id) == "needs_review"
+    assert panel.status(test_id) == "clear"
     after = panel.get(f"students/{CODE}").json()["liveTests"][0]
     assert (after["flags"], after["aiReviewed"]) == ([PASTE], True)  # the earlier findings stay
     cleared = panel.live_test(2, "clear")
@@ -229,17 +229,15 @@ def test_a_recheck_is_refused_when_a_person_decided_or_it_is_running(panel):
     assert panel.recheck("live_" + "f" * 32).status_code == 404
 
 
-def test_a_second_recheck_waits_and_a_decision_made_meanwhile_stays(panel):
+def test_a_second_recheck_waits(panel):
     test_id = panel.live_test(1, "clear", minutes_ago=60)
 
     def meanwhile():
         assert panel.recheck(test_id).status_code == 409
-        decided = panel.client.post(f"/api/hiring/reviews/{test_id}", headers=panel.world.heads["reviewer-1"], json={"decision": "clear", "note": "I watched it."})
-        assert decided.status_code == 200
 
     panel.during = meanwhile
     assert panel.recheck(test_id).status_code == 200
-    assert (panel.status(test_id), panel.reviews, admin._checking) == ("cleared", 1, set())
+    assert (panel.status(test_id), panel.reviews, admin._checking) == ("clear", 1, set())
 
 
 def test_a_peer_report_is_made_again_only_when_it_is_finished(panel):
@@ -285,3 +283,33 @@ def test_analysis_scores_the_best_try_of_each_test(world, monkeypatch):  # noqa:
     listed = {s["candidateCode"]: s for s in made.get("students").json()["students"]}
     assert listed[CODE]["score"] == 75 and made.get(f"students/{CODE}").json()["analysis"]["score"] == 75
     assert made.post(f"students/{CODE}/analysis", who="student-a").status_code == 403
+
+
+def test_the_replay_gives_clean_events_only(panel):
+    test_id = panel.live_test(1, None)  # not finished, no recording
+    good = [
+        {"seq": 0, "t": 0, "type": "camera_off"},
+        {"seq": 1, "t": 100, "type": "step_spoken", "step": "s0"},
+        {"seq": 2, "t": 300, "type": "pointer", "x": 0.5, "y": 0.25, "line": 1.5, "col": 4},
+        {"seq": 3, "t": 350, "type": "select", "step": "s0", "target": "2:4", "line": 1.5, "col": 4},
+        {"seq": 4, "t": 400, "type": "pick", "step": "s0", "target": "2:4", "passed": "yes", "auto": True},
+        {"seq": 6, "t": 900, "type": "typed", "step": "s1", "code": "y" * 9000},
+        {"seq": 5, "t": 600, "type": "tab_hidden", "seconds": 5, "extra": {"any": "thing"}},
+    ]
+    bad = [
+        "text", None, {"t": 1}, {"type": ["pick"], "t": 1}, {"type": "hidden-event", "t": 1}, {"type": "pointer", "t": 1, "x": "0.5", "y": 0.5},
+        {"type": "pointer", "t": 1, "x": 7, "y": 0.5}, {"type": "pointer", "t": -1, "x": 0, "y": 0}, {"type": "pointer", "t": True, "x": 0, "y": 0},
+        {"type": "typed", "t": 1, "step": "s0"}, {"type": "pick", "t": 1, "step": "other", "target": "1"}, {"type": "select", "t": 1, "step": ["s0"], "target": "1"},
+    ]
+    panel.set(test_id, events=bad + good)
+    reply = panel.get(f"live-tests/{test_id}/replay")
+    assert reply.headers["cache-control"] == "no-store"
+    body = reply.json()
+    assert (body["code"], body["steps"][0]) == ("x", {"id": "s0", "kind": "point", "prompt": STEPS[0]["prompt"]})
+    assert [e["type"] for e in body["events"]] == ["camera_off", "step_spoken", "pointer", "select", "pick", "tab_hidden", "typed"]
+    assert body["events"][3] == {"t": 350, "type": "select", "step": "s0", "target": "2:4", "line": 1.5, "col": 4}
+    assert body["events"][4] == {"t": 400, "type": "pick", "step": "s0", "target": "2:4", "passed": False, "auto": True}
+    assert body["events"][5] == {"t": 600, "type": "tab_hidden", "seconds": 5}
+    assert len(body["events"][6]["code"]) == 5000
+    assert panel.get(f"students/{CODE}").json()["liveTests"][0]["hasMouse"] is True
+    assert panel.get("live-tests/live_" + "f" * 32 + "/replay").status_code == 404

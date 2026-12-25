@@ -32,7 +32,7 @@ def analyse(tests: list, discussions: list) -> dict:
     results = {name: found for name, found in (("codeTests", tests), ("groupDiscussions", discussions)) if found}
     prompt = (
         "You help a person who reviews students' test results. Say in simple English what these results show about one "
-        "student. In a code test the student hears a short spoken instruction and has to point at the right place in "
+        "student. In a code test the student hears a short spoken instruction and has to click the right place in "
         "the code or edit it before the timer ends; repeats is how often they heard it again. In a group discussion "
         "they teach another student aloud and explain what they were taught.\n"
         "Use only what is in the results. Name the concept behind a done or missed task, not the task's words. Never "

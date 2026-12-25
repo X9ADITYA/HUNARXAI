@@ -5,6 +5,7 @@ The prepared question is also shown without the code, so it has to make sense al
 
 TRACKS = {
     "web": ({"en": "Frontend", "hi": "फ्रंटएंड"}, {"en": "Backend", "hi": "बैकएंड"}),
+    "python": ({"en": "Python basics", "hi": "Python बेसिक्स"}, {"en": "Python basics", "hi": "Python बेसिक्स"}),
     "data": ({"en": "Python", "hi": "Python"}, {"en": "SQL", "hi": "SQL"}),
 }
 
@@ -205,4 +206,77 @@ SQL = [
     ),
 ]
 
-BANK = {"web": (FRONTEND, BACKEND), "data": (PYTHON, SQL)}
+# Short and simple, for a first discussion. Each student of a pair gets one from a different list.
+BASICS_A = [
+    _item(
+        ("Two plus three is 23", "दो और तीन मिलकर 23"),
+        ("This program should add two numbers. For 2 and 3 it prints 23, not 5. Explain why and how you would fix it.",
+         "इस प्रोग्राम को दो नंबर जोड़ने चाहिए। 2 और 3 देने पर 5 नहीं, 23 आता है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        'a = input("First number: ")\nb = input("Second number: ")\nprint(a + b)\n',
+        ["input() always gives text (a string), even when the user types a number.",
+         "With two strings, + joins them, so 2 and 3 become 23.",
+         "Changing the inputs to numbers with int() makes + add them, giving 5."],
+        ("In the program that adds two numbers, what happens if the user types hello and the code uses int? Why?",
+         "दो नंबर जोड़ने वाले प्रोग्राम में अगर कोड int इस्तेमाल करे और यूज़र hello लिख दे, तो क्या होगा? क्यों?"),
+    ),
+    _item(
+        ("The missing five", "पाँच गायब है"),
+        ("This loop should print the numbers from 1 to 5. It stops at 4. Explain why and how you would fix it.",
+         "इस लूप को 1 से 5 तक के नंबर प्रिंट करने चाहिए। यह 4 पर रुक जाता है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        "for number in range(1, 5):\n    print(number)\n",
+        ["range(1, 5) starts at 1.",
+         "The end value of range is not included, so the last number is 4.",
+         "Writing range(1, 6) makes the loop print 5 as well."],
+        ("For the loop that prints numbers, what would range(5) with only one value print? Why?",
+         "नंबर प्रिंट करने वाले लूप में अगर सिर्फ़ range(5) लिखें, तो क्या प्रिंट होगा? क्यों?"),
+    ),
+    _item(
+        ("The wrong average", "गलत एवरेज"),
+        ("The marks are 60 and 80, so the average should be 70. The program prints 100. Explain why and how you would fix it.",
+         "मार्क्स 60 और 80 हैं, इसलिए एवरेज 70 होना चाहिए। प्रोग्राम 100 प्रिंट करता है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        "maths = 60\nscience = 80\naverage = maths + science / 2\nprint(average)\n",
+        ["Python divides before it adds.",
+         "So only science is divided by 2, and 60 + 40 gives 100.",
+         "Brackets make the addition happen first: (maths + science) / 2 gives 70."],
+        ("In the average program, what has to change if a third subject is added? Why?",
+         "एवरेज वाले प्रोग्राम में अगर तीसरा सब्जेक्ट जोड़ें, तो क्या-क्या बदलना होगा? क्यों?"),
+    ),
+]
+
+BASICS_B = [
+    _item(
+        ("Exactly 40, but failed", "पूरे 40, फिर भी फेल"),
+        ("The pass mark is 40. A student with exactly 40 sees Fail. Explain why and how you would fix it.",
+         "पास होने के लिए 40 मार्क्स चाहिए। पूरे 40 लाने वाले छात्र को Fail दिखता है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        'marks = 40\nif marks > 40:\n    print("Pass")\nelse:\n    print("Fail")\n',
+        ["The sign > means more than, so 40 > 40 is False.",
+         "When the condition is False, Python runs the else part and prints Fail.",
+         "Using >= (more than or equal to) lets exactly 40 pass."],
+        ("In the pass mark program, which three marks would you try to be sure that the fix works? Why those?",
+         "पास-फेल वाले प्रोग्राम में सुधार जाँचने के लिए आप कौन से तीन मार्क्स डालकर देखेंगे? वही क्यों?"),
+    ),
+    _item(
+        ("The total that stops too soon", "टोटल जो जल्दी रुक जाता है"),
+        ("This function should add all the prices, which make 60. It gives 10. Explain why and how you would fix it.",
+         "इस फ़ंक्शन को सारी कीमतें जोड़नी चाहिए, जिनका टोटल 60 है। यह 10 देता है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        "def total(prices):\n    result = 0\n    for price in prices:\n        result = result + price\n        return result\n\nprint(total([10, 20, 30]))\n",
+        ["return ends the function at once.",
+         "It is indented inside the loop, so the function ends after the first price, 10.",
+         "Moving return to the left, in line with for, lets the loop finish first and gives 60."],
+        ("In the function that adds prices, what would it give for an empty list before and after the fix? Why?",
+         "कीमतें जोड़ने वाले फ़ंक्शन को खाली लिस्ट दें, तो सुधार से पहले और बाद में क्या मिलेगा? क्यों?"),
+    ),
+    _item(
+        ("The answer is None", "जवाब None आता है"),
+        ("This function should give the double of a number. The last line prints None. Explain why and how you would fix it.",
+         "इस फ़ंक्शन को नंबर का दोगुना देना चाहिए। आखिरी लाइन None प्रिंट करती है। समझाइए कि ऐसा क्यों होता है और आप इसे कैसे ठीक करेंगे।"),
+        "def double(number):\n    answer = number * 2\n\nresult = double(5)\nprint(result)\n",
+        ["The function works out the answer but never returns it.",
+         "A function without return gives back None, so result holds None.",
+         "Adding return answer at the end of the function makes it print 10."],
+        ("In the function that doubles a number, what is the difference between writing print(answer) and return answer inside it?",
+         "नंबर को दोगुना करने वाले फ़ंक्शन के अंदर print(answer) और return answer लिखने में क्या फ़र्क है?"),
+    ),
+]
+
+BANK = {"web": (FRONTEND, BACKEND), "python": (BASICS_A, BASICS_B), "data": (PYTHON, SQL)}

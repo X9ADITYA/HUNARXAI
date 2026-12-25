@@ -1,8 +1,8 @@
 """Jobs that ask for badges, applying, shortlisting, contact, and the human review.
 
 Employers never see a name, a resume, a recording or a flag before the student
-accepts their interview call. A flag never rejects anyone: only a reviewer's
-decision can stop a test from counting.
+accepts their interview call. A flag is only information for the admin. A person
+reviews a test only when its student asks for it.
 """
 import uuid
 from typing import Annotated, Any, Literal
@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
-from app.badges import COUNTS, WAITING, actions_done, all_badges, badge_states, test_states, tests_to_take, top_badges
+from app.badges import APPROVED, REQUESTED, actions_done, all_badges, badge_states, counts, test_states, tests_to_take, top_badges
 from app.clock import utc_now
 from app.db import get_db
 from app.errors import api_error
@@ -24,7 +24,7 @@ from app.integrity_client import IntegrityUnavailable, integrity_post_sync
 from app.live_test import recording_path
 from app.models import IdentityView, Invite, Job, LiveApplication, LiveTest, User
 from app.permissions import require_type
-from app.results import discussion_state
+from app.results import discussion_state, test_score
 
 router = APIRouter(prefix="/api/hiring")
 
@@ -271,11 +271,10 @@ def applicants(job_id: JobId, db: Session = Depends(get_db), user: User = Depend
             continue  # a reviewer has since stopped a test from counting
         results, reviewed = [], False
         for test in tests:
-            passed = [r for r in rows if r.test_id == test["id"] and r.finished_at
-                      and r.review_status in COUNTS and actions_done(r) >= pass_mark]
+            passed = [r for r in rows if r.test_id == test["id"] and counts(r, pass_mark)]
             if passed:
                 best = max(passed, key=actions_done)
-                reviewed = reviewed or best.review_status == "cleared"
+                reviewed = reviewed or best.review_status in ("cleared", APPROVED)
                 results.append({"testId": test["id"], "done": actions_done(best), "of": len(best.public["steps"])})
         invite = invites.get(student.candidate_code)
         late = invite is not None and invite.status == "pending" and utc_now() >= invite.expires_at
@@ -375,7 +374,7 @@ def delete_resume(db: Session = Depends(get_db), user: User = Depends(get_curren
 @router.get("/reviews")
 def reviews(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"reviewer"})
-    rows = db.scalars(select(LiveTest).where(LiveTest.review_status.in_(WAITING)).order_by(LiveTest.finished_at)).all()
+    rows = db.scalars(select(LiveTest).where(LiveTest.review_status == REQUESTED).order_by(LiveTest.finished_at)).all()
     reply = []
     for test in rows:
         student = db.get(User, test.user_id)
@@ -384,6 +383,8 @@ def reviews(db: Session = Depends(get_db), user: User = Depends(get_current_user
             "candidateCode": student.candidate_code if student else None,
             "testId": test.test_id,
             "status": test.review_status,
+            "requested": True,
+            "score": test_score(test),
             "done": actions_done(test),
             "of": len(test.public["steps"]),
             "aiReviewed": bool(test.ai_reviewed),
@@ -397,7 +398,7 @@ def reviews(db: Session = Depends(get_db), user: User = Depends(get_current_user
 def review_recording(live_test_id: LiveTestId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"reviewer"})
     test = db.get(LiveTest, live_test_id)
-    if test is None or test.review_status not in WAITING or not recording_path(test.id).exists():
+    if test is None or test.review_status != REQUESTED or not recording_path(test.id).exists():
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     return FileResponse(recording_path(test.id), media_type="video/webm", headers={"Cache-Control": "no-store"})
 
@@ -408,9 +409,9 @@ def decide(live_test_id: LiveTestId, payload: Decision, db: Session = Depends(ge
     test = db.get(LiveTest, live_test_id, with_for_update=True)
     if test is None:
         raise HTTPException(status_code=404, detail="NOT_FOUND")
-    if test.review_status not in WAITING:
+    if test.review_status != REQUESTED:
         return api_error("WRONG_STATE", "This test is not waiting for a review.")
-    test.review_status = "cleared" if payload.decision == "clear" else "confirmed"
+    test.review_status = APPROVED if payload.decision == "clear" else "declined"
     test.reviewer_id = user.id
     test.review_note = payload.note
     db.commit()

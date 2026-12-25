@@ -45,10 +45,10 @@ def world(postgres_client, monkeypatch, tmp_path):  # noqa: F811
     return client, integrity, who["student-a"], who["employer-1"], who["reviewer-1"], job.json()["id"]
 
 
-def take_test(client, student, test="sql-1"):
+def take_test(client, student, test="sql-1", answers=4):
     test_id = client.post("/api/live-tests", headers=student,
                           json={"lang": "en", "consent": True, "testId": test}).json()["id"]
-    for step in STEPS:
+    for step in STEPS[:answers]:
         client.post(f"/api/live-tests/{test_id}/steps/{step['id']}/open", headers=student)
         client.post(f"/api/live-tests/{test_id}/steps/{step['id']}/answer", headers=student, json={"target": "1:0"})
     client.post(f"/api/live-tests/{test_id}/finish", headers=student, json={"chunks": 0})
@@ -75,18 +75,28 @@ def test_apply_only_after_passing_and_employer_sees_no_name(world):
     assert invite.status_code == 200, invite.text
 
 
-def test_a_flag_waits_for_a_reviewer_who_decides(world):
+def test_a_flag_holds_nothing_back_and_a_person_looks_only_when_asked(world):
     client, integrity, student, employer, reviewer, job = world
     integrity.flagged = True
-    test_id = take_test(client, student)
-    assert mine(client, student, job)["states"] == {"sql-1": "checking"}
+    test_id = take_test(client, student, answers=2)
+    assert mine(client, student, job)["states"] == {"sql-1": "not_passed"}
     assert client.get("/api/hiring/reviews", headers=employer).status_code == 403
-    queue = client.get("/api/hiring/reviews", headers=reviewer).json()
-    assert [(r["id"], r["flags"][0]["code"]) for r in queue] == [(test_id, "PASTE")]
-    decision = {"decision": "clear", "note": "Pasted their own line."}
-    assert client.post(f"/api/hiring/reviews/{test_id}", headers=reviewer, json=decision).status_code == 200
-    assert mine(client, student, job)["states"] == {"sql-1": "passed"}
+    assert client.get("/api/hiring/reviews", headers=reviewer).json() == []
+    ask = f"/api/results/live-tests/{test_id}/ask-review"
+    assert client.post(ask, headers=employer).status_code == 403
+    assert client.post(ask, headers=student).json()["reviewStatus"] == "requested"
+    assert client.post(ask, headers=student).status_code == 409
+    assert mine(client, student, job)["states"] == {"sql-1": "checking"}
+    [waiting] = client.get("/api/hiring/reviews", headers=reviewer).json()
+    assert (waiting["id"], waiting["requested"], waiting["score"], waiting["flags"][0]["code"]) == (test_id, True, 50, "PASTE")
+    decision = {"decision": "clear", "note": "Good reasoning, slow mouse."}
+    assert client.post(f"/api/hiring/reviews/{test_id}", headers=reviewer, json=decision).json()["status"] == "approved"
+    assert mine(client, student, job)["canApply"] is True
+    own = client.get("/api/results", headers=student).json()["liveTests"][0]
+    assert (own["state"], own["score"], own["reviewNote"], own["mayAskReview"]) == ("passed", 50, decision["note"], False)
     assert client.post(f"/api/hiring/reviews/{test_id}", headers=reviewer, json=decision).status_code == 409
+    assert mine(client, student, job)["states"] == {"sql-1": "passed"}
+    assert client.get(f"/api/results/live-tests/{test_id}/replay", headers=student).json()["code"] == "x"
 
 
 def test_employers_cannot_see_each_others_applicants(world):

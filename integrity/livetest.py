@@ -11,7 +11,23 @@ import sqlite3
 
 PASS_MARK = 3  # of the four actions
 
-SKILLS = {"python": "Python", "sql": "SQL"}
+SKILLS = {"python": "Python", "sql": "SQL", "javascript": "JavaScript"}
+SKILLS_HI = {"python": "पाइथन", "sql": "SQL", "javascript": "जावास्क्रिप्ट"}
+MINUTES = 5
+ABOUT = {
+    "python-1": {"en": "Read a Python function, find its parts and change its arguments.",
+                 "hi": "Python का फ़ंक्शन पढ़िए, उसके हिस्से पहचानिए और आर्ग्युमेंट बदलिए।"},
+    "python-2": {"en": "Follow a condition in Python and change what the function returns.",
+                 "hi": "Python की कंडीशन समझिए और फ़ंक्शन क्या रिटर्न करता है, वो बदलिए।"},
+    "sql-1": {"en": "Read an SQL query, then filter and sort its rows.",
+              "hi": "SQL क्वेरी पढ़िए, फिर डेटा को फ़िल्टर और सॉर्ट कीजिए।"},
+    "sql-2": {"en": "Group rows in SQL, count them and filter the groups.",
+              "hi": "SQL में डेटा को ग्रुप कीजिए, गिनिए और ग्रुप फ़िल्टर कीजिए।"},
+    "javascript-1": {"en": "Read a JavaScript function with a loop and a condition.",
+                     "hi": "लूप और कंडीशन वाला JavaScript फ़ंक्शन पढ़िए।"},
+    "javascript-2": {"en": "Read JavaScript that loads data from a server and handles an error.",
+                     "hi": "वो JavaScript पढ़िए जो सर्वर से डेटा लाती है और एरर संभालती है।"},
+}
 
 PYTHON_1 = '''def total_sales(orders, city):
     total = 0
@@ -36,6 +52,25 @@ SQL_2 = '''SELECT city, SUM(amount) AS total
 FROM sales
 GROUP BY city;
 '''
+JAVASCRIPT_1 = '''function countOpen(orders) {
+  let open = 0;
+  for (const order of orders) {
+    if (order.status === "open") {
+      open += 1;
+    }
+  }
+  return open;
+}
+'''
+JAVASCRIPT_2 = '''async function loadCity(id) {
+  const reply = await fetch("/api/cities/" + id);
+  if (!reply.ok) {
+    throw new Error("City not found");
+  }
+  const city = await reply.json();
+  return city.name;
+}
+'''
 SALES = [("Pune", 50), ("Pune", 700), ("Nashik", 300), ("Mumbai", 900), ("Pune", 120)]
 NEW_NAMES = ["town", "place", "area"]
 
@@ -57,11 +92,11 @@ def _python_1(rng):
     new = rng.choice(NEW_NAMES)
     steps = [
         _step("point-param", "point", 10,
-              "Take your mouse over an argument of the function, and hold it there.",
-              "अपना माउस फ़ंक्शन के किसी आर्ग्युमेंट पर ले जाइए और वहीं रोकिए।"),
+              "Click on an argument of the function.",
+              "फ़ंक्शन के किसी आर्ग्युमेंट पर क्लिक कीजिए।"),
         _step("point-total", "point", 12,
-              "Now point at the line that adds to the total.",
-              "अब उस लाइन पर माउस ले जाइए जो टोटल में ऐड करती है।"),
+              "Now click the line that adds to the total.",
+              "अब उस लाइन पर क्लिक कीजिए जो टोटल में ऐड करती है।"),
         _step("rename", "edit", 45,
               f"Rename the argument city to {new}, everywhere it is used.",
               f"आर्ग्युमेंट city का नाम बदलकर {new} कर दीजिए, जहाँ-जहाँ वो यूज़ हुआ है।", new),
@@ -82,11 +117,11 @@ def _python_2(rng):
     default = rng.choice([35, 40, 50])
     steps = [
         _step("point-condition", "point", 15,
-              "Point at the line that runs only when the condition is true.",
-              "उस लाइन पर माउस ले जाइए जो सिर्फ़ कंडीशन ट्रू होने पर चलती है।"),
+              "Click the line that runs only when the condition is true.",
+              "उस लाइन पर क्लिक कीजिए जो सिर्फ़ कंडीशन ट्रू होने पर चलती है।"),
         _step("point-sort", "point", 12,
-              "Point at the word that puts the names in order.",
-              "उस वर्ड पर माउस ले जाइए जो नामों को ऑर्डर में लगाता है।"),
+              "Click the word that puts the names in order.",
+              "उस वर्ड पर क्लिक कीजिए जो नामों को ऑर्डर में लगाता है।"),
         _step("default", "edit", 35,
               f"Give the argument limit a default value of {default}.",
               f"आर्ग्युमेंट limit को {default} की डिफ़ॉल्ट वैल्यू दीजिए।", default),
@@ -108,11 +143,11 @@ def _sql_1(rng):
     big = f"SELECT city, amount FROM sales WHERE amount > {limit} ORDER BY amount"
     steps = [
         _step("point-table", "point", 10,
-              "Point at the name of the table this query reads.",
-              "उस टेबल के नाम पर माउस ले जाइए जिससे ये क्वेरी डेटा पढ़ती है।"),
+              "Click the name of the table this query reads.",
+              "उस टेबल के नाम पर क्लिक कीजिए जिससे ये क्वेरी डेटा पढ़ती है।"),
         _step("point-filter", "point", 12,
-              "Now point at the line that filters the rows.",
-              "अब उस लाइन पर माउस ले जाइए जो डेटा को फ़िल्टर करती है।"),
+              "Now click the line that filters the rows.",
+              "अब उस लाइन पर क्लिक कीजिए जो डेटा को फ़िल्टर करती है।"),
         _step("filter", "edit", 30,
               f"Change the query to keep only amounts above {limit}.",
               f"क्वेरी चेंज कीजिए ताकि सिर्फ़ {limit} से ज़्यादा वाले अमाउंट रहें।", limit),
@@ -134,11 +169,11 @@ def _sql_1(rng):
 def _sql_2(rng):
     steps = [
         _step("point-sum", "point", 10,
-              "Point at the function that adds the values up.",
-              "उस फ़ंक्शन पर माउस ले जाइए जो वैल्यूज़ को ऐड करता है।"),
+              "Click the function that adds the values up.",
+              "उस फ़ंक्शन पर क्लिक कीजिए जो वैल्यूज़ को ऐड करता है।"),
         _step("point-group", "point", 15,
-              "Point at the line that makes one row for each city.",
-              "उस लाइन पर माउस ले जाइए जो हर सिटी का एक ही रिज़ल्ट बनाती है।"),
+              "Click the line that makes one row for each city.",
+              "उस लाइन पर क्लिक कीजिए जो हर सिटी का एक ही रिज़ल्ट बनाती है।"),
         _step("count", "edit", 45,
               "Change the query to count the sales in each city, instead of adding the amounts.",
               "क्वेरी चेंज कीजिए ताकि अमाउंट ऐड करने के बजाय हर सिटी की सेल्स का काउंट आए।"),
@@ -156,16 +191,68 @@ def _sql_2(rng):
     return SQL_2, steps, private
 
 
+def _javascript_1(rng):
+    steps = [
+        _step("js-name", "point", 10,
+              "Click the name of this function.",
+              "इस फ़ंक्शन के नाम पर क्लिक कीजिए।"),
+        _step("js-loop", "point", 12,
+              "Click the line that goes through the orders one by one.",
+              "उस लाइन पर क्लिक कीजिए जो ऑर्डर्स को एक-एक करके देखती है।"),
+        _step("js-condition", "point", 12,
+              "Now click the line that checks if an order is open.",
+              "अब उस लाइन पर क्लिक कीजिए जो चेक करती है कि ऑर्डर ओपन है या नहीं।"),
+        _step("js-add", "point", 12,
+              "Click the line that adds one to the count.",
+              "उस लाइन पर क्लिक कीजिए जो काउंट में एक ऐड करती है।"),
+    ]
+    private = {
+        "js-name": {"targets": [_position(JAVASCRIPT_1, 1, "countOpen")]},
+        "js-loop": {"targets": ["3"]},
+        "js-condition": {"targets": ["4"]},
+        "js-add": {"targets": ["5"]},
+    }
+    return JAVASCRIPT_1, steps, private
+
+
+def _javascript_2(rng):
+    steps = [
+        _step("js-request", "point", 12,
+              "Click the line that asks the server for the city.",
+              "उस लाइन पर क्लिक कीजिए जो सर्वर से सिटी मँगाती है।"),
+        _step("js-error", "point", 15,
+              "Click the line that stops the function with an error.",
+              "उस लाइन पर क्लिक कीजिए जो एरर देकर फ़ंक्शन को रोक देती है।"),
+        _step("js-json", "point", 15,
+              "Now click the line that reads the JSON from the reply.",
+              "अब उस लाइन पर क्लिक कीजिए जो रिप्लाई से JSON पढ़ती है।"),
+        _step("js-return", "point", 12,
+              "Click the line that gives the name back.",
+              "उस लाइन पर क्लिक कीजिए जो नाम रिटर्न करती है।"),
+    ]
+    private = {
+        "js-request": {"targets": ["2"]},
+        "js-error": {"targets": ["4"]},
+        "js-json": {"targets": ["6"]},
+        "js-return": {"targets": ["7"]},
+    }
+    return JAVASCRIPT_2, steps, private
+
+
 TESTS = {
     "python-1": ("python", 1, {"en": "Python: reading a function", "hi": "Python: फ़ंक्शन पढ़ना"}, _python_1),
     "python-2": ("python", 2, {"en": "Python: changing behaviour", "hi": "Python: काम बदलना"}, _python_2),
     "sql-1": ("sql", 1, {"en": "SQL: filtering rows", "hi": "SQL: डेटा फ़िल्टर करना"}, _sql_1),
     "sql-2": ("sql", 2, {"en": "SQL: grouping rows", "hi": "SQL: डेटा ग्रुप करना"}, _sql_2),
+    "javascript-1": ("javascript", 1, {"en": "JavaScript: loops and conditions", "hi": "JavaScript: लूप और कंडीशन"}, _javascript_1),
+    "javascript-2": ("javascript", 2, {"en": "JavaScript: data from a server", "hi": "JavaScript: सर्वर से डेटा"}, _javascript_2),
 }
 
 
 def catalog() -> list:
-    return [{"id": key, "skill": skill, "level": level, "title": title} for key, (skill, level, title, _) in TESTS.items()]
+    return [{"id": key, "skill": skill, "level": level, "title": title, "badge": key, "about": ABOUT[key],
+             "skillTitle": {"en": SKILLS[skill], "hi": SKILLS_HI[skill]}, "minutes": MINUTES,
+             "steps": len(generate("catalog", key)["public"]["steps"])} for key, (skill, level, title, _) in TESTS.items()]
 
 
 def generate(seed: str, test_id: str = "python-1") -> dict:
