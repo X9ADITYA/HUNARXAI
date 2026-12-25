@@ -4,7 +4,7 @@ import { card, field, primary, secondary, useAction } from './common';
 const MAX_BYTES = 2 * 1024 * 1024;
 
 /** What an employer gets once the student accepts their interview call. */
-export default function StudentProfile({ call }) {
+export default function StudentProfile({ call, open = false }) {
   const [saved, setSaved] = useState(null);
   const [form, setForm] = useState(null);
   const [message, setMessage] = useState('');
@@ -39,7 +39,7 @@ export default function StudentProfile({ call }) {
 
   const input = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }), className: field });
   return (
-    <details className={card}>
+    <details open={open} className={card}>
       <summary className="cursor-pointer font-extrabold">
         My contact details and resume{saved && (!saved.phone || !saved.hasResume) && ' (not complete)'}
       </summary>

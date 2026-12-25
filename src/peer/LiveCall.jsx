@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
-import { card, secondary } from '../hiring/common';
+import { card, primary, secondary } from '../hiring/common';
 import Board from './SharedBoard';
 import Moderator from './Moderator';
 import { useServerNow, warning, withStudent } from './PeerShell';
@@ -101,7 +101,7 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
           <Moderator phase={phase} question={question} lang={lang} left={left} quietMs={view.quietMs} now={now}>
             {roomCode && mayGoOn(phase) && (phase.ready.includes(me.slot)
               ? <p role="status" className="text-sm font-bold">{t.goOnAsked}</p>
-              : <button type="button" onClick={() => goOn(false)} className={`${secondary} bg-white`}>{t.goOn}</button>)}
+              : <button type="button" onClick={() => goOn(false)} className={`${primary} w-full`}>{t.goOn}</button>)}
             {roomCode && phase.ready.includes(partner?.slot) && !phase.ready.includes(me.slot) && <p role="status" className="text-sm font-bold">{t.partnerReady}</p>}
           </Moderator>
       </div>

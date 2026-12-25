@@ -13,7 +13,7 @@ const storedLang = () => {
 };
 
 export default function LiveTestPage() {
-  const [stage, setStage] = useState('intro'); // intro | check | test | saving | done
+  const [stage, setStage] = useState('intro'); // intro | check | test | submit | saving | done
   const [lang, setLang] = useState(storedLang);
   const [stream, setStream] = useState(null);
   const [error, setError] = useState('');
@@ -79,8 +79,9 @@ export default function LiveTestPage() {
   const flushLog = useCallback(async () => {
     const entries = log.current.entries.slice(sent.current, sent.current + 500);
     if (!entries.length) return;
+    const upTo = sent.current + entries.length;
     await api.events(entries);
-    sent.current += entries.length;
+    sent.current = Math.max(sent.current, upTo); // two of these may run at once
     if (sent.current < log.current.entries.length) await flushLog();
   }, [api]);
 
@@ -120,11 +121,19 @@ export default function LiveTestPage() {
 
   // Leaving now would lose the attempt, so the browser asks first.
   useEffect(() => {
-    if (stage !== 'test' && stage !== 'saving') return undefined;
+    if (!['test', 'submit', 'saving'].includes(stage)) return undefined;
     const ask = (event) => event.preventDefault();
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [stage]);
+
+  // All steps are over: nothing more is recorded, and what is left is sent while the student reads.
+  const stepsOver = () => {
+    setStage('submit');
+    recording.current?.stop().catch((e) => console.error('Recording not closed:', e.message));
+    stream?.getTracks().forEach((track) => track.stop());
+    flushLog().catch((e) => console.error('Log not sent yet:', e.message));
+  };
 
   const finished = async () => {
     setStage('saving');
@@ -132,7 +141,6 @@ export default function LiveTestPage() {
     try {
       // Stopping twice is safe: it returns the same pieces.
       const video = recording.current ? await recording.current.stop() : null;
-      stream?.getTracks().forEach((track) => track.stop());
       await flushLog();
       const saved = await api.finish(video?.pieces ?? 0);
       setOutcome({
@@ -152,6 +160,9 @@ export default function LiveTestPage() {
     URL.revokeObjectURL(url);
   };
 
+  const hi = lang === 'hi';
+  const answered = api?.progress.results.filter((result) => result === 'done' || result === 'wrong').length;
+
   return (
     <main className={`mx-auto px-4 ${stage === 'test' ? 'max-w-5xl' : 'max-w-3xl py-8'}`}>
       {stage !== 'test' && <div className="mb-6 flex items-center justify-between">
@@ -170,7 +181,7 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Point or type before the timer ends. You can hear each one again 3 times, and ask up to 3 doubts about each one: press “Ask a doubt”, speak, then press “Send”. The timer is paused meanwhile.</p>
+          <p>You will hear 4 short instructions about a piece of code. They are only spoken, not written, so listen carefully; a small animation shows the kind of action. Click the right place and press “Submit answer”, or type in the code, before the timer ends. You can change what you clicked until you submit it. If you have not submitted when the timer ends, the word you selected, or the one under your mouse, is your answer. You can hear each one again 3 times, and ask up to 3 doubts about each one: press “Ask a doubt”, speak, then press “Send”. The timer is paused meanwhile.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
             Your camera, microphone and what you do on this screen are recorded to check for cheating. Google’s AI looks at the recording and only marks things for a person to check. Only a person can act on a flag. The recording and the log of your actions are uploaded to the test server and kept there. Your voice is sent to Google and Sarvam AI, so it can be understood and answered.
           </p>
@@ -192,9 +203,18 @@ export default function LiveTestPage() {
           api={api}
           log={log.current}
           stream={stream}
-          onDone={finished}
+          onDone={stepsOver}
           camera={stream && <video ref={selfView} autoPlay muted playsInline className="self-view" />}
         />
+      ) : stage === 'submit' ? (
+        <div className="space-y-5 rounded-2xl border border-[#DDE5FA] bg-white p-8 text-center text-[#1B2559]">
+          <h2 className="font-display text-2xl font-extrabold">{hi ? 'सारे स्टेप पूरे हो गए' : 'You have finished all steps'}</h2>
+          <p>{hi ? `आपने ${api.steps.length} में से ${answered} स्टेप के जवाब दिए।` : `You answered ${answered} of ${api.steps.length} steps.`}</p>
+          <button type="button" autoFocus onClick={finished} className="min-h-14 rounded-xl bg-[#2554E8] px-8 text-lg font-extrabold text-white">
+            {hi ? 'टेस्ट सबमिट कीजिए' : 'Submit my test'}
+          </button>
+          <p className="text-sm">{hi ? 'आपके जवाब, रिकॉर्डिंग और माउस मूवमेंट एडमिन के पास जाएँगे।' : 'Your answers, recording and mouse movements go to the admin.'}</p>
+        </div>
       ) : stage === 'saving' ? (
         <div className="space-y-3">
           <p role="status">{error || 'Saving your recording…'}</p>
@@ -206,9 +226,10 @@ export default function LiveTestPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <h2 className="font-display text-xl font-extrabold">
+          <h2 className="font-display text-2xl font-extrabold text-[#0B7A55]">{hi ? 'सबमिट हो गया' : 'Submitted'}</h2>
+          <h3 className="font-display text-xl font-extrabold">
             Your score: {percentOf(outcome.results)}% · {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} actions done in time
-          </h2>
+          </h3>
           <ul className="space-y-2">
             {outcome.results.map((r) => (
               <li key={r.id} className="rounded-xl border border-[#DDE5FA] p-3 text-sm">

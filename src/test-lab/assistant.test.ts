@@ -9,7 +9,7 @@ describe('voice audio conversion', () => {
 });
 
 describe('answers that give the test away', () => {
-  const point = 'Take your mouse over an argument of the function, and hold it there.';
+  const point = 'Click on an argument of the function.';
   it.each([
     'The keyword used to filter rows in SQL is WHERE.',
     'It is near the function name.',

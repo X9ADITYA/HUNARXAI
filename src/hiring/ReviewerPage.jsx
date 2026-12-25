@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import LiveReplay from '../admin/LiveReplay';
 import { RolePage, card, field, primary, secondary, useAction } from './common';
 
 export default function ReviewerPage() {
   return (
-    <RolePage role="reviewer" demoUser="reviewer-1" title="Review flagged tests">
+    <RolePage role="reviewer" demoUser="reviewer-1" title="Reviews students asked for">
       {(call) => <Queue call={call} />}
     </RolePage>
   );
@@ -18,7 +19,7 @@ function Queue({ call }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm">A flag is only a reason to look. Nothing is rejected until you decide.</p>
+      <p className="text-sm">Only tests whose student asked for a person are here. Approving gives the badge; the score stays as it is.</p>
       <Link to="/reviewer/peer" className="inline-block font-bold text-[#2554E8] underline">Peer teaching sessions and reports</Link>
       <Link to="/admin" className="ml-4 inline-block font-bold text-[#2554E8] underline">All students</Link>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
@@ -30,12 +31,8 @@ function Queue({ call }) {
 }
 
 function Item({ item, call, onDecided }) {
-  const [video, setVideo] = useState(null);
   const [note, setNote] = useState('');
   const { busy, error, run } = useAction();
-  useEffect(() => () => { if (video) URL.revokeObjectURL(video); }, [video]);
-
-  const watch = () => run(async () => setVideo(URL.createObjectURL(await call(`/api/hiring/reviews/${item.id}/recording`))));
   const decide = (decision) => run(async () => {
     await call(`/api/hiring/reviews/${item.id}`, { decision, note });
     onDecided();
@@ -43,21 +40,19 @@ function Item({ item, call, onDecided }) {
 
   return (
     <article className={`${card} space-y-2`}>
-      <h2 className="font-extrabold">{item.candidateCode} · {item.testId} · {item.done}/{item.of} actions</h2>
-      <p className="text-sm">
-        {item.status === 'processing' ? 'The automatic check is still running.' : item.aiReviewed ? 'AI watched the recording.' : 'Checked by screen rules only; watch the recording.'}
-      </p>
-      <ul className="list-disc pl-5 text-sm">
-        {item.flags.map((flag, n) => (
-          <li key={n}>{flag.reason.en} <span className="opacity-60">({flag.severity}, {flag.source})</span></li>
-        ))}
-      </ul>
-      {item.hasRecording && !video && <button type="button" disabled={busy} onClick={watch} className={secondary}>Watch recording</button>}
-      {!item.hasRecording && <p className="text-sm">There is no recording.</p>}
-      {video && <video src={video} controls className="w-80 rounded-xl bg-black" />}
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why? (required)" aria-label="Note" className={field} />
-      <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide('clear')} className={primary}>Clear: the test counts</button>
-      <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide('confirm')} className={`${secondary} ml-2`}>Confirm: it does not count</button>
+      <h2 className="font-extrabold">{item.candidateCode} · {item.testId} · {item.done}/{item.of} actions · {item.score}%</h2>
+      <p className="text-sm font-bold">The student asked for a person to look.</p>
+      {item.flags.length > 0 && (
+        <ul className="list-disc pl-5 text-sm">
+          {item.flags.map((flag, n) => (
+            <li key={n}>{flag.reason.en} <span className="opacity-60">({flag.severity}, {flag.source})</span></li>
+          ))}
+        </ul>
+      )}
+      <LiveReplay id={item.id} hasRecording={item.hasRecording} call={call} />
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why? The student sees this (required)" aria-label="Note" className={field} />
+      <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide('clear')} className={primary}>Approve: give the badge</button>
+      <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide('confirm')} className={`${secondary} ml-2`}>Do not approve</button>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
     </article>
   );

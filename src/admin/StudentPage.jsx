@@ -4,18 +4,20 @@ import { card, primary, secondary, testName, useAction } from '../hiring/common'
 import BoardReplay from '../peer/BoardReplay';
 import Recordings from '../peer/Recordings';
 import ReportView from '../peer/ReportView';
+import LiveReplay from './LiveReplay';
 import { dateText, mayRecheck } from './logic';
 
 const POLL_MS = 5000;
 const problem = 'text-sm font-bold text-[#D94618]';
-const TRACKS = { web: 'Frontend + Backend', data: 'Python + SQL' };
+const TRACKS = { web: 'Frontend + Backend', python: 'Python basics', data: 'Python + SQL' };
 const ATTEMPT = {
   in_progress: 'In progress', viva: 'In the viva', scoring: 'Being scored', passed: 'Passed', failed: 'Not passed',
   under_review: 'Waiting for a person to review it', rejected: 'Rejected by a reviewer', retest: 'Does not count; a retest was given',
 };
 const REVIEW = {
   processing: 'The automatic check is running.', clear: 'The automatic check found nothing to look at.',
-  needs_review: 'Waiting for a person to look at it.', cleared: 'A reviewer cleared it: the test counts.',
+  requested: 'The student asked for a person to look at it.', approved: 'A person approved it: the badge is given.',
+  declined: 'A person looked at it and did not approve it.', cleared: 'A reviewer cleared it: the test counts.',
   confirmed: 'A reviewer decided that it does not count.',
 };
 const REPORT = {
@@ -63,7 +65,7 @@ export default function StudentPage({ code, call }) {
           <Section title="Live code tests" empty="This student has not taken a live code test." items={student.liveTests}>
             {(test) => <LiveTest key={test.id} test={test} name={testName(catalog, test.testId)} call={call} onAgain={again} />}
           </Section>
-          <Section title="Peer teaching" empty="This student has not joined a peer teaching session." items={student.peer}>
+          <Section title="Group discussions" empty="This student has not joined a group discussion." items={student.peer}>
             {(peer) => <Peer key={peer.sessionId} peer={peer} code={code} call={call} onAgain={again} />}
           </Section>
           <button type="button" disabled={busy} onClick={() => run(load)} className="min-h-11 text-sm underline">Refresh</button>
@@ -144,8 +146,9 @@ function LiveTest({ test, name, call, onAgain }) {
     <article className={`${card} space-y-3`}>
       <div>
         <h3 className="font-extrabold">{name}{test.score != null && ` · ${test.score}%`} · {test.done}/{test.of} actions{test.passed && <span className="text-[#0B7A55]"> · Passed</span>}</h3>
-        <p className="text-sm">{dateText(test.createdAt)} · {test.finishedAt ? REVIEW[test.reviewStatus] ?? test.reviewStatus : 'Not finished.'}</p>
-        {test.reviewStatus === 'needs_review' && <Link to="/reviewer" className="text-sm font-bold text-[#2554E8] underline">Decide in the review queue</Link>}
+        <p className="text-sm">{test.finishedAt ? <>Submitted {dateText(test.finishedAt)} · {REVIEW[test.reviewStatus] ?? test.reviewStatus}</> : <><b>Started, not submitted</b> · {dateText(test.createdAt)}</>}</p>
+        <p className="text-sm">Received: video {test.hasRecording ? '✓' : '✗ (none)'} · mouse and typing {test.hasMouse ? '✓' : '✗ (none)'}</p>
+        {test.reviewStatus === 'requested' && <Link to="/reviewer" className="text-sm font-bold text-[#2554E8] underline">Decide in the review queue</Link>}
       </div>
       <ol className="space-y-1 text-sm">
         {test.results.map((step) => (
@@ -170,35 +173,14 @@ function LiveTest({ test, name, call, onAgain }) {
         </div>
       )}
       {test.reviewNote && <p className="text-sm"><b>Reviewer’s note:</b> {test.reviewNote}</p>}
-      {test.hasRecording ? <Recording id={test.id} call={call} /> : test.finishedAt && <p className="text-sm">There is no recording.</p>}
+      {(test.hasRecording || test.hasMouse) && <LiveReplay id={test.id} hasRecording={test.hasRecording} call={call} />}
       {running && <p role="status" className="text-sm font-bold">Checking… this page updates by itself.</p>}
       {mayRecheck(running && startedAt ? { ...test, finishedAt: startedAt } : test, Date.now()) && (
         <Again label={running ? 'Taking too long? Run the AI check again' : 'Run the AI check again'} onYes={again}>
-          The flags are replaced by the new result. The score stays the same, but the test does not count until the check ends.
+          The flags are replaced by the new result. The score stays the same.
         </Again>
       )}
     </article>
-  );
-}
-
-function Recording({ id, call }) {
-  const [url, setUrl] = useState(null);
-  const { busy, error, run } = useAction();
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  const watch = () => run(async () => setUrl(URL.createObjectURL(await call(`/api/admin/live-tests/${id}/recording`))));
-  // Browser recordings do not say how long they are. Going to the end once makes the player find out.
-  const findLength = ({ currentTarget: video }) => {
-    if (video.duration !== Infinity) return;
-    video.addEventListener('durationchange', () => { video.currentTime = 0; }, { once: true });
-    video.currentTime = 1e7;
-  };
-
-  return (
-    <div>
-      {url ? <video src={url} controls onLoadedMetadata={findLength} aria-label="Recording of the test" className="w-full max-w-md rounded-xl bg-black" />
-        : <button type="button" disabled={busy} onClick={watch} className={secondary}>{busy ? 'Loading the recording…' : 'Watch recording'}</button>}
-      {error && <p role="alert" className={problem}>{error}</p>}
-    </div>
   );
 }
 

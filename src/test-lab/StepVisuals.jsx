@@ -12,14 +12,15 @@ const DEMOS = {
 export const demoFor = (step) => DEMOS[step.id] ?? (step.kind === 'point' ? 'line' : 'change');
 
 const CAPTIONS = {
-  word: { en: 'Move to the word and hold', hi: 'वर्ड पर ले जाकर होल्ड कीजिए' },
-  line: { en: 'Move to the line and hold', hi: 'लाइन पर ले जाकर होल्ड कीजिए' },
+  word: { en: 'Click the word, then Submit', hi: 'वर्ड पर क्लिक, फिर जमा कीजिए' },
+  line: { en: 'Click the line, then Submit', hi: 'लाइन पर क्लिक, फिर जमा कीजिए' },
   change: { en: 'Click and type', hi: 'क्लिक करके टाइप कीजिए' },
   rename: { en: 'Click and type, in every place', hi: 'हर जगह क्लिक करके टाइप कीजिए' },
   remove: { en: 'Click and delete', hi: 'क्लिक करके डिलीट कीजिए' },
 };
 
 const RING = 2 * Math.PI * 52;
+const MARK = { done: '✓', missed: '–', wrong: '✕' }; // how a step ended
 
 export function TimerBall({ phase, left, total, paused, talk }) {
   const open = phase === 'open';
@@ -46,7 +47,7 @@ export function TimerBall({ phase, left, total, paused, talk }) {
             <Wave />
             <small>listen</small>
           </>
-        ) : phase === 'done' || phase === 'missed' ? <b>{phase === 'done' ? '✓' : '–'}</b> : null}
+        ) : MARK[phase] ? <b>{MARK[phase]}</b> : null}
       </span>
     </div>
   );
@@ -60,7 +61,7 @@ export function StepDots({ index, results }) {
   return (
     <ol className="flex gap-2" aria-label={`Step ${index + 1} of ${results.length}`}>
       {results.map((result, i) => (
-        <li key={i} className={`step-dot ${result ?? (i === index ? 'now' : '')}`}>{result === 'done' ? '✓' : result === 'missed' ? '–' : i + 1}</li>
+        <li key={i} className={`step-dot ${result ?? (i === index ? 'now' : '')}`}>{MARK[result] ?? i + 1}</li>
       ))}
     </ol>
   );
@@ -86,9 +87,10 @@ export function ActionDemo({ kind, lang }) {
         <Bar x={106} y={62} w={48} />
         <Bar x={160} y={62} w={30} className="spot spot-3" />
         <Bar x={16} y={86} w={60} />
+        {!typing && <g className="demo-submit"><rect x="196" y="80" width="54" height="18" rx="9" /><path d="M217 89 L221 93 L229 85" /></g>}
         {typing && <rect x="82" y="35" width="2" height="16" className="demo-caret" />}
         <g className="demo-mouse">
-          <circle r="11" className="demo-hold" />
+          <circle r="11" className="demo-click" />
           <path d="M0 0 L0 17 L4.5 13 L7.5 19.5 L10.5 18 L7.5 11.8 L13 11.5 Z" />
         </g>
       </svg>
@@ -96,6 +98,12 @@ export function ActionDemo({ kind, lang }) {
     </figure>
   );
 }
+
+const ENDS = {
+  done: { path: 'M25 41 L36 52 L56 30', en: 'Done!', hi: 'हो गया!' },
+  missed: { path: 'M40 22 L40 42 L53 50', en: 'Time is up', hi: 'टाइम ख़त्म' },
+  wrong: { path: 'M28 28 L52 52 M52 28 L28 52', en: 'Wrong', hi: 'गलत' },
+};
 
 /** Covers the code between steps, so one never jumps straight into the next. */
 export function StepMoment({ phase, index, total, lang }) {
@@ -107,15 +115,15 @@ export function StepMoment({ phase, index, total, lang }) {
       </div>
     );
   }
-  if (phase !== 'done' && phase !== 'missed') return null;
-  const done = phase === 'done';
+  const end = ENDS[phase];
+  if (!end) return null;
   return (
-    <div key={`${phase}-${index}`} className={`moment ${done ? 'is-done' : 'is-missed'}`} role="status">
+    <div key={`${phase}-${index}`} className={`moment is-${phase}`} role="status">
       <svg viewBox="0 0 80 80" aria-hidden="true">
         <circle cx="40" cy="40" r="34" />
-        <path d={done ? 'M25 41 L36 52 L56 30' : 'M40 22 L40 42 L53 50'} />
+        <path d={end.path} />
       </svg>
-      <span className="moment-text">{done ? (lang === 'hi' ? 'हो गया!' : 'Done!') : (lang === 'hi' ? 'टाइम ख़त्म' : 'Time is up')}</span>
+      <span className="moment-text">{end[lang]}</span>
     </div>
   );
 }

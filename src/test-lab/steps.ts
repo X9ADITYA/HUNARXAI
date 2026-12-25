@@ -16,6 +16,25 @@ export function words(line: string, number: number): { text: string; pos: string
   });
 }
 
+/** A chosen word: `line` and `col` are where the mouse was, `target` is the word the server is asked about. */
+export type Place = { line: number; col: number; target: string };
+
+/** The place of the word nearest to a column of a code line, or null on a line without words. */
+export function nearestWord(line: string, number: number, column: number): string | null {
+  let best: string | null = null;
+  let least = Infinity;
+  for (const { text, pos } of words(line, number)) {
+    if (!pos) continue;
+    const start = Number(pos.split(':')[1]);
+    const away = Math.max(start - column, column - (start + text.length), 0);
+    if (away < least) [best, least] = [pos, away];
+  }
+  return best;
+}
+
+/** What counts when the time is up without Submit: the selected word, else the one under the mouse. */
+export const answerAtEnd = (selected: Place | null, under: Place | null): Place | null => selected ?? under;
+
 /** True when at least half of the phrase's words were heard. */
 export function heardPhrase(transcript: string, phrase: string): boolean {
   const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u093c\u0901\u0902]/g, '').replace(/[.,!?।]/g, ' ').split(/\s+/).filter(Boolean);

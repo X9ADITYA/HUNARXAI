@@ -10,6 +10,25 @@ export function saveSession(session: Session) {
   localStorage.setItem(USER, JSON.stringify(session.user));
 }
 
+const ADMIN = 'hunarx_admin'; // only for this tab, and beside a student who is signed in
+
+export const saveAdmin = (token: string) => sessionStorage.setItem(ADMIN, token);
+export const clearAdmin = () => sessionStorage.removeItem(ADMIN);
+
+/** The token the admin code gave, or null. */
+export function loadAdmin(now = Date.now()): string | null {
+  const token = sessionStorage.getItem(ADMIN);
+  return token && alive(token, now) ? token : null;
+}
+
+function alive(token: string, now: number): boolean {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 > now;
+  } catch {
+    return false;
+  }
+}
+
 export function clearSession() {
   localStorage.removeItem(TOKEN);
   localStorage.removeItem(USER);
@@ -21,8 +40,7 @@ export function loadSession(now = Date.now()): Session | null {
     const token = localStorage.getItem(TOKEN);
     const user = JSON.parse(localStorage.getItem(USER) ?? 'null');
     if (!token || !user) return null;
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return payload.exp * 1000 > now ? { token, user } : null;
+    return alive(token, now) ? { token, user } : null;
   } catch {
     return null;
   }

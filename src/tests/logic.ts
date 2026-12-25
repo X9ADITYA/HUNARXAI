@@ -44,3 +44,55 @@ export function nextStep(job: Job): 'applied' | 'apply' | 'take' | 'checking' {
 
 export const jobFirst = <T extends { id: string }>(jobs: T[], id: string | null): T[] =>
   [...jobs].sort((a, b) => Number(b.id === id) - Number(a.id === id));
+
+type Text = { en: string; hi: string };
+type Test = { id: string; skill: string; level: number; title: Text; skillTitle?: Text };
+
+const same = (text: string): Text => ({ en: text, hi: text });
+/** The skills in the order they are shown. One that is missing here still gets its own section. */
+const SKILLS: Record<string, { title: Text; about: Text }> = {
+  python: { title: same('Python'), about: { en: 'Read and change functions.', hi: 'फ़ंक्शन पढ़िए और बदलिए।' } },
+  sql: { title: same('SQL'), about: { en: 'Filter, sort and group data.', hi: 'डेटा फ़िल्टर, सॉर्ट और ग्रुप कीजिए।' } },
+  javascript: { title: same('JavaScript'), about: { en: 'Read code that runs in web pages.', hi: 'वेब पेज में चलने वाला कोड पढ़िए।' } },
+};
+export const TEACHING = {
+  id: 'teaching', title: { en: 'Communication and teaching', hi: 'बातचीत और पढ़ाना' },
+  about: { en: 'Explain a topic to another student, live.', hi: 'दूसरे स्टूडेंट को लाइव एक विषय समझाइए।' },
+};
+
+/** The tests under their skills. Without a catalog (nobody is signed in) only the skills. */
+export function skillGroups<T extends Test>(catalog: T[]): { id: string; title: Text; about: Text; tests: T[] }[] {
+  const known = Object.keys(SKILLS);
+  const found = catalog.length ? [...new Set(catalog.map((test) => test.skill))] : known;
+  const place = (id: string) => (known.includes(id) ? known.indexOf(id) : known.length);
+  const groups = found.sort((a, b) => place(a) - place(b)).map((id) => ({
+    id,
+    title: catalog.find((test) => test.skill === id)?.skillTitle ?? SKILLS[id]?.title ?? same(id),
+    about: SKILLS[id]?.about ?? same(''),
+    tests: catalog.filter((test) => test.skill === id).sort((a, b) => a.level - b.level),
+  }));
+  return [...groups, { ...TEACHING, tests: [] }];
+}
+
+type Invite = { id: string; status: string; jobTitle: string; company: string };
+
+/** What the employer answered to an application. Calls come newest first and name the job only by its title. */
+export function applicationState(job: { title: string; company: string }, invites: Invite[]) {
+  const invite = invites.find((i) => i.jobTitle === job.title && i.company === job.company);
+  return { state: invite?.status ?? 'applied', invite };
+}
+
+type HomeJob = Job & { open: boolean };
+
+/** The one thing worth doing next. */
+export function nextOnHome<T extends HomeJob>(jobs: T[], invites: { status: string }[], states: Record<string, string>): { kind: string; job?: T } {
+  if (invites.some((invite) => invite.status === 'pending')) return { kind: 'call' };
+  const open = jobs.filter((job) => job.open);
+  const ready = open.find((job) => nextStep(job) === 'apply');
+  if (ready) return { kind: 'apply', job: ready };
+  // The job that needs the fewest tests more.
+  const [nearest] = open.filter((job) => nextStep(job) === 'take').sort((a, b) => a.toTake!.length - b.toTake!.length);
+  if (nearest) return { kind: 'take', job: nearest };
+  if (Object.values(states).includes('checking')) return { kind: 'wait' };
+  return { kind: jobs.some((job) => job.applied) ? 'done' : 'first' };
+}
