@@ -5,6 +5,7 @@ const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
 const LoginPage = lazy(() => import('../auth/LoginPage.jsx'));
 const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
+const TestsPage = lazy(() => import('../tests/TestsPage.jsx'));
 const StudentJobs = lazy(() => import('../hiring/StudentJobs.jsx'));
 const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
 const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
@@ -81,6 +82,7 @@ const pathTitles = [
 
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
+  { path: '/student/tests', element: pageElement('Tests', TestsPage) },
   { path: '/student/jobs', element: pageElement('Jobs', StudentJobs) },
   { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
   { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },

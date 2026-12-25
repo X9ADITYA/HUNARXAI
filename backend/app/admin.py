@@ -22,9 +22,11 @@ from app.db import SessionLocal, get_db
 from app.errors import api_error
 from app.badges import actions_done, test_state
 from app.hiring import LiveTestId
+from app.integrity_client import IntegrityUnavailable, integrity_post_sync
 from app.live_test import recording_path, review_recording_and_log
-from app.models import Answer, Attempt, LiveTest, PeerGroup, PeerMember, PeerSession, Score, User
+from app.models import Answer, Attempt, LiveTest, PeerGroup, PeerMember, PeerSession, Score, StudentAnalysis, User
 from app.permissions import require_type
+from app.results import discussions, report_score, step_results, test_score
 
 RECHECK_AFTER = timedelta(minutes=10)  # a check still running after this has been lost
 
@@ -103,8 +105,9 @@ def students(db: Session = Depends(get_db), user: User = Depends(reviewer)):
 
     people = db.execute(select(User.id, User.candidate_code).where(
         User.type == "student", User.candidate_code.is_not(None)).order_by(User.candidate_code)).all()
+    scores = dict(db.execute(select(StudentAnalysis.user_id, StudentAnalysis.score)).all())
     return {"students": [
-        {"candidateCode": code, **counts[user_id], "lastActiveAt": _iso(active.get(user_id))} for user_id, code in people
+        {"candidateCode": code, **counts[user_id], "analysed": user_id in scores, "score": scores.get(user_id), "lastActiveAt": _iso(active.get(user_id))} for user_id, code in people
     ]}
 
 
@@ -118,14 +121,11 @@ def _attempt_reply(attempt: Attempt, score: Score | None) -> dict[str, Any]:
 
 
 def _live_test_reply(test: LiveTest) -> dict[str, Any]:
-    results = []
-    for step in test.public["steps"]:
-        state = test.steps.get(step["id"], {})
-        results.append({"id": step["id"], "prompt": step["prompt"], "passed": bool(state.get("passed")),
-                        "seconds": state.get("seconds"), "repeats": max(state.get("opens", 1) - 1, 0)})
+    results = step_results(test)
     return {
         "id": test.id, "testId": test.test_id, "createdAt": _iso(test.created_at), "finishedAt": _iso(test.finished_at),
         "done": actions_done(test), "of": len(results), "passed": _passed(test),
+        "score": test_score(test) if test.finished_at else None,
         "reviewStatus": test.review_status, "aiReviewed": bool(test.ai_reviewed),
         "flags": test.flags or [], "reviewNote": test.review_note,
         "results": results, "hasRecording": recording_path(test.id).exists(),
@@ -139,6 +139,7 @@ def _peer_reply(db: Session, member: PeerMember, session: PeerSession) -> dict[s
         db.refresh(member)
     return {
         "sessionId": session.id, "track": session.track, "startsAt": _iso(session.starts_at), "pace": session.pace,
+        "score": report_score(member.report),
         **peer.report_of(member, group), **peer.pieces_of(db, group, member.slot),
     }
 
@@ -158,10 +159,53 @@ def student_detail(candidate_code: CandidateCode, db: Session = Depends(get_db),
     ).all()
     return {
         "candidateCode": student.candidate_code,
+        "analysis": _analysis_reply(db.get(StudentAnalysis, student.id)),
         "attempts": [_attempt_reply(attempt, score) for attempt, score in attempts],
         "liveTests": [_live_test_reply(test) for test in tests],
         "peer": [_peer_reply(db, member, session) for member, session in joined],
     }
+
+
+def _analysis_reply(row: StudentAnalysis | None) -> dict[str, Any] | None:
+    return row and {"score": row.score, "at": _iso(row.created_at), **row.analysis}
+
+
+@router.post("/students/{candidate_code}/analysis")
+def analyse(candidate_code: CandidateCode, db: Session = Depends(get_db), user: User = Depends(reviewer)):
+    """Scores one student over their best result in each test; the AI writes what stands out.
+
+    The AI gets results only: no name, no code, no recording and no flag.
+    """
+    student_id = _student(db, candidate_code).id
+    best: dict[str, LiveTest] = {}
+    for test in db.scalars(select(LiveTest).where(LiveTest.user_id == student_id, LiveTest.finished_at.is_not(None))).all():
+        if test.review_status != "confirmed" and (test.test_id not in best or test_score(test) > test_score(best[test.test_id])):
+            best[test.test_id] = test
+    talks = [(session.track, member.report) for member, session, _ in discussions(db, student_id) if report_score(member.report) is not None]
+    talks = sorted(talks, key=lambda talk: report_score(talk[1]), reverse=True)[:1]
+    tests = [{"name": name, "score": test_score(test), "steps": [
+        {"task": step["prompt"]["en"], "done": step["passed"], "seconds": step["seconds"], "repeats": step["repeats"]}
+        for step in step_results(test)]} for name, test in sorted(best.items())]
+    said = [{"subjects": track, "score": report_score(report), "skills": {s["id"]: s["percent"] for s in report["skills"]},
+             "topics": [{"title": t["title"]["en"], "part": t["kind"], "points": [{"text": p["text"], "result": p["result"]} for p in t["points"]]}
+                        for t in report.get("topics", [])]} for track, report in talks]
+    scores = [item["score"] for item in tests + said]
+    if not scores:
+        return api_error("WRONG_STATE", "This student has no finished test to analyse yet.")
+    db.commit()  # nothing is held while the AI writes
+    try:
+        written = integrity_post_sync("/integrity/student/analysis", {"tests": tests, "discussions": said}, timeout=70)
+        analysis = {"aiReviewed": written["aiReviewed"] is True, "summary": str(written["summary"]),
+                    "strengths": [str(s) for s in written["strengths"]], "toPractise": [str(s) for s in written["toPractise"]],
+                    "basedOn": [{"name": item["name"], "score": item["score"]} for item in tests]
+                    + [{"name": "discussion", "score": item["score"]} for item in said]}
+    except (IntegrityUnavailable, KeyError, TypeError):
+        return api_error("RUNNER_BUSY", "The AI analysis is unavailable. Try again.")
+    row = db.get(StudentAnalysis, student_id) or StudentAnalysis(user_id=student_id)
+    row.score, row.analysis, row.created_at = round(sum(scores) / len(scores)), analysis, utc_now()
+    db.add(row)
+    db.commit()
+    return _analysis_reply(row)
 
 
 @router.get("/live-tests/{live_test_id}/recording")

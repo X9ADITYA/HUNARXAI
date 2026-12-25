@@ -1,15 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
 import { card, secondary } from '../hiring/common';
+import Board from './SharedBoard';
+import Moderator from './Moderator';
 import { useServerNow, warning, withStudent } from './PeerShell';
-import { callNote, clock, instructionKey, isSilent, msLeft, recordingOf } from './logic';
+import { isShared } from './board';
+import { callNote, clock, isSilent, mayGoOn, msLeft, recordingOf } from './logic';
 import { TEXT } from './text';
 
 export default function LiveCall({ view, control, lang, noSound = false }) {
   const t = TEXT[lang];
   const navigate = useNavigate();
-  const { phase, partner, question, card: challenge, phaseCount } = view.room;
+  const { phase, partner, question, card: challenge, phaseCount, me, roomCode } = view.room;
   const { call, muted } = view;
   const now = useServerNow(view.offset);
   const left = msLeft(phase.endsAt, now);
@@ -26,7 +29,11 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
 
   const note = callNote(call?.state, performance.now() - (call?.since ?? 0), partner?.online ?? false);
   const recording = recordingOf({ ...view.recording, muted });
-  const forMe = phase.kind === 'answer' || phase.youTeach;
+  const { marks, pointers } = useSyncExternalStore(control.board.subscribe, control.board.get);
+  const shared = isShared(phase);
+  const mySlot = phase.youTeach ? 0 : 1;
+  const goOn = (end) => control.goOn(end).catch((error) => console.error('Not moved on:', error.message));
+  const end = () => { if (window.confirm(t.endSure)) goOn(true); };
   const leave = () => { if (window.confirm(t.leaveSure)) navigate(withStudent('/student/peer')); };
 
   return (
@@ -41,21 +48,32 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
         <div role="progressbar" aria-label={t.step(phase.index + 1, phaseCount)} aria-valuemin={0} aria-valuemax={phaseCount} aria-valuenow={phase.index + 1} className="flex gap-1">
           {Array.from({ length: phaseCount }, (_, n) => <span key={n} className={`h-1.5 flex-1 rounded ${n <= phase.index ? 'bg-[#2554E8]' : 'bg-[#DDE5FA]'}`} />)}
         </div>
-        <p aria-live="assertive" className="font-display text-lg font-extrabold">{t.instructions[instructionKey(phase)]}</p>
       </header>
-
-      {question && (
-        <section aria-live="polite" className="rounded-2xl border-2 border-[#2554E8] bg-[#EBF1FF] p-4 text-[#1B2559]">
-          <h2 className="text-sm font-bold text-[#1B3FB8]">{forMe ? t.questionYou : t.questionPartner}</h2>
-          <p className="text-xl font-extrabold">{question[lang]}</p>
-        </section>
-      )}
       {silent && <p className="text-sm font-bold">{t.callOff}</p>}
       {view.micLost && <p role="alert" className={warning}>{t.micLost}</p>}
       {muted && !view.micLost && <p role="alert" className={warning}>{t.mutedNote}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        {challenge && (
+          <section aria-label={shared ? t.board : undefined} className={`${card} min-w-0 space-y-3 self-start`}>
+            <Board card={challenge} lang={lang} marks={marks}
+              pointers={pointers.map((p) => ({ ...p, name: p.slot === mySlot ? '' : t.partner })).filter((p) => p.name)}
+              {...(shared && { onMove: control.board.move, onAway: control.board.away, onMark: control.board.mark })} />
+            {shared && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <p>{t.boardHint}</p>
+                {marks.some((m) => m.slot === mySlot) && <button type="button" onClick={control.board.clear} className="min-h-11 font-bold underline">{t.clearMarks}</button>}
+              </div>
+            )}
+          </section>
+        )}
         <section className="space-y-2">
+          <Moderator phase={phase} question={question} lang={lang} left={left} quietMs={view.quietMs} now={now}>
+            {roomCode && mayGoOn(phase) && (phase.ready.includes(me.slot)
+              ? <p role="status" className="text-sm font-bold">{t.goOnAsked}</p>
+              : <button type="button" onClick={() => goOn(false)} className={`${secondary} bg-white`}>{t.goOn}</button>)}
+            {roomCode && phase.ready.includes(partner?.slot) && !phase.ready.includes(me.slot) && <p role="status" className="text-sm font-bold">{t.partnerReady}</p>}
+          </Moderator>
           <div className="relative overflow-hidden rounded-2xl bg-[#0D1429] text-white">
             <video ref={remote} autoPlay playsInline muted={silent || noSound} aria-label={t.partner} className={`aspect-video w-full object-contain ${call?.partner.camera ? '' : 'opacity-0'}`} />
             {!note && !call?.partner.camera && <p className="absolute inset-0 grid place-items-center p-4 text-center">{t.partnerCameraOff}</p>}
@@ -72,22 +90,16 @@ export default function LiveCall({ view, control, lang, noSound = false }) {
             <button type="button" onClick={() => control.setCamera(!view.camera)} className={`${secondary} inline-flex items-center gap-2 bg-white`}>
               {view.camera ? <Video className="h-4 w-4" aria-hidden="true" /> : <VideoOff className="h-4 w-4" aria-hidden="true" />}{view.camera ? t.cameraOff : t.cameraOn}
             </button>
-            <button type="button" onClick={leave} className="ml-auto min-h-11 text-sm underline">{t.leaveTest}</button>
+            <span className="ml-auto flex gap-4">
+              {roomCode && <button type="button" onClick={end} className="min-h-11 text-sm underline">{t.endAll}</button>}
+              <button type="button" onClick={leave} className="min-h-11 text-sm underline">{t.leaveTest}</button>
+            </span>
           </div>
           {view.cameraProblem && <p role="alert" className={warning}>{t.cameraBlocked}</p>}
           {recording && (
             <p className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#D94618]" />{t.recording[recording]}</p>
           )}
         </section>
-
-        {challenge && (
-          <section className={`${card} min-w-0 space-y-2 self-start`}>
-            <p className="text-sm font-bold text-[#2554E8]">{challenge.subject[lang]}</p>
-            <h2 className="text-lg font-extrabold">{challenge.title[lang]}</h2>
-            {challenge.task[lang] && <p className="whitespace-pre-line">{challenge.task[lang]}</p>}
-            {challenge.code && <pre tabIndex={0} className="max-h-96 overflow-auto rounded-xl bg-[#0D1429] p-3 font-mono text-sm text-[#E8EDFF]"><code>{challenge.code}</code></pre>}
-          </section>
-        )}
       </div>
       {view.uploads.lost > 0 && <p role="alert" className={warning}>{t.lost(view.uploads.lost)}</p>}
     </div>

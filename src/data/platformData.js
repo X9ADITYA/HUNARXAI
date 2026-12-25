@@ -89,7 +89,7 @@ export const OPPORTUNITIES = [
     ],
     benefits: ['Zero pedigree filter', 'Feedback even if not selected', 'Learning stipend ₹18,000/yr'],
     hiringSteps: [
-      'Entry Test: 14 Qs · 25 min (25 → 20 marks)',
+      'Live code test',
       'Task 2: Live Navbar + Blue Dashboard (30 min · 40 marks)',
       'Task 3: Customer Search with AI Helper (25 min · 30 marks)',
       'Live Follow-up: Explain your code (3 min · 10 marks)',
@@ -130,7 +130,7 @@ export const OPPORTUNITIES = [
     ],
     benefits: ['₹25k home-office setup', '5-day work week', 'Guaranteed review feedback'],
     hiringSteps: [
-      'Entry Test: 14 Qs · 25 min',
+      'Live code test',
       'Real Task: Responsive merchant checkout bar (30 min)',
       'AI-Assisted Filter Task + Follow-up (28 min)',
     ],
@@ -157,7 +157,7 @@ export const OPPORTUNITIES = [
     degreeRequired: false,
     languages: ['English', 'हिंदी'],
     summary:
-      'Build low-data learning players and bilingual quiz screens for students preparing on slow mobile networks. Entry test is OFF for this role — other 80 marks are scaled to 100.',
+      'Build low-data learning players and bilingual quiz screens for students preparing on slow mobile networks. This role asks for no test first.',
     responsibilities: [
       'Implement PDF-first lightweight lesson cards and offline-friendly state.',
       'Maintain crisp typography and keyboard accessibility in quiz flows.',
@@ -166,7 +166,7 @@ export const OPPORTUNITIES = [
       'Comfort with semantic HTML, CSS responsive layouts, and basic React hooks.',
       'At least one working frontend project you can walk through.',
     ],
-    benefits: ['100% remote', 'Zero entry-test barrier', 'Mentorship cohort'],
+    benefits: ['100% remote', 'No test before applying', 'Mentorship cohort'],
     hiringSteps: [
       'Task 2: Real frontend build task (scaled 50 marks)',
       'Task 3 + Follow-up: AI-assisted task & explanation (scaled 50 marks)',
@@ -205,7 +205,7 @@ export const OPPORTUNITIES = [
     ],
     benefits: ['Relocation grant', 'Health insurance', 'Quarterly build bonus'],
     hiringSteps: [
-      'Entry Test (25 min)',
+      'Live code test',
       'Practical UI Compiler Task (30 min)',
       'Live Code Explanation (3 min)',
     ],
@@ -245,7 +245,7 @@ export const OPPORTUNITIES = [
     ],
     benefits: ['₹22k monthly stipend', 'Internet reimbursement', 'Pre-placement offer track'],
     hiringSteps: [
-      'Entry Test (14 Qs · 25 min)',
+      'Live code test',
       'Mini UI Build Task (30 min)',
       'Follow-up explanation + PPO interview',
     ],
@@ -322,7 +322,7 @@ export const OPPORTUNITIES = [
     ],
     benefits: ['Flexible college-exam schedule', 'Direct founder feedback', 'PPO chance'],
     hiringSteps: [
-      'Entry Test (25 min)',
+      'Live code test',
       'Task 2: Fix Navbar + Accessibility',
       '3-min Follow-up chat',
     ],
@@ -361,7 +361,7 @@ export const UPCOMING_EVENTS = [
     attendees: 285,
     image: ASSETS.eventDesignSummit,
     description:
-      'Hands-on walkthrough of our exact Frontend Entry Test, how Task 3 scores AI prompting and debugging, and how to explain your own code calmly in 3 minutes.',
+      'Hands-on walkthrough of our live code test, how Task 3 scores AI prompting and debugging, and how to explain your own code calmly in 3 minutes.',
     highlights: [
       'Live demo of Task 2 navbar wrapping fix',
       'How to spot subtle AI bugs before submitting',
@@ -508,246 +508,6 @@ export const COMPETITIONS = [
     description:
       'Design a transparent 100-mark practical test rubric for non-IT or junior frontend roles that works equally well in Hindi and English.',
     deliverables: ['1-page rubric table', 'Sample fair task', 'Bias check checklist'],
-  },
-];
-
-// Exact Entry Test structure from PDF: 14 questions, 25 minutes total, 25 marks (converted to 20)
-export const ENTRY_TEST_SECTIONS = [
-  { id: 'aptitude', labelEn: 'Aptitude (Role-matched)', labelHi: 'अभियोग्यता (रोल-आधारित)', questions: 5, timeMin: 5, marks: 5, perQSec: 60 },
-  { id: 'output', labelEn: 'Predict the Output', labelHi: 'आउटपुट बताएं', questions: 5, timeMin: 5, marks: 5, perQSec: 60 },
-  { id: 'mistake', labelEn: 'Find the Mistake', labelHi: 'गलती ढूंढें', questions: 2, timeMin: 5, marks: 5, perQSec: 150 },
-  { id: 'task', labelEn: 'Small Task', labelHi: 'छोटा टास्क', questions: 1, timeMin: 7, marks: 7, perQSec: 420 },
-  { id: 'explain', labelEn: 'Explain Your Answer', labelHi: 'अपना उत्तर समझाएं', questions: 1, timeMin: 3, marks: 3, perQSec: 180 },
-];
-
-export const ENTRY_TEST_QUESTIONS = [
-  // 5 Aptitude (1 mark, 60s each)
-  {
-    id: 'q1',
-    section: 'aptitude',
-    marks: 1,
-    timerSec: 60,
-    promptEn: 'A navbar has 5 links, each 90px wide with 16px gaps. Will they fit in one row on a 360px phone screen without wrapping?',
-    promptHi: 'एक नैवबार में 5 लिंक हैं, हर लिंक 90px चौड़ा है और बीच में 16px गैप है। क्या वे 360px फ़ोन स्क्रीन पर एक ही लाइन में आएँगे?',
-    options: [
-      'No — total width is 514px, so it overflows unless wrapped',
-      'Yes — browsers shrink text automatically to fit 360px',
-      'Yes — 5 × 90px is 350px',
-      'Only if background color is white',
-    ],
-    answerIndex: 0,
-    skill: 'Responsive Flexbox',
-  },
-  {
-    id: 'q2',
-    section: 'aptitude',
-    marks: 1,
-    timerSec: 60,
-    promptEn: 'A student on a slow 3G phone opens a learning page. Which asset should load FIRST?',
-    promptHi: 'धीमे 3G फ़ोन पर एक स्टूडेंट लर्निंग पेज खोलता है। कौन-सी चीज़ सबसे पहले लोड होनी चाहिए?',
-    options: [
-      'Text notes and lightweight PDF summary',
-      '4K autoplay hero background video',
-      'Three heavy animation libraries',
-      'Uncompressed 8 MB PNG banner',
-    ],
-    answerIndex: 0,
-    skill: 'Performance',
-  },
-  {
-    id: 'q3',
-    section: 'aptitude',
-    marks: 1,
-    timerSec: 60,
-    promptEn: 'If a button has dark blue text (#1B2559) on a pale white card (#FFFFFF), what does that achieve?',
-    promptHi: 'अगर सफ़ेद कार्ड (#FFFFFF) पर गहरा नीला टेक्स्ट (#1B2559) हो, तो इससे क्या लाभ होता है?',
-    options: [
-      'High contrast & easy readability for all users',
-      'Lower contrast that hides the label',
-      'Breaks mobile viewport scaling',
-      'Prevents JavaScript click events',
-    ],
-    answerIndex: 0,
-    skill: 'Accessibility',
-  },
-  {
-    id: 'q4',
-    section: 'aptitude',
-    marks: 1,
-    timerSec: 60,
-    promptEn: 'A company turns the Entry Test OFF. How are the remaining 80 marks of the final test treated?',
-    promptHi: 'यदि कंपनी एंट्री टेस्ट बंद रखती है, तो बाकी 80 अंकों का क्या होता है?',
-    options: [
-      'Scaled fairly to 100 marks so comparisons stay consistent',
-      'Ignored completely and replaced by college tier',
-      'Converted into CGPA points',
-      'Students cannot apply at all',
-    ],
-    answerIndex: 0,
-    skill: 'Fair Scoring',
-  },
-  {
-    id: 'q5',
-    section: 'aptitude',
-    marks: 1,
-    timerSec: 60,
-    promptEn: 'You need to filter 200 customer names as the user types in a search box. Which approach is best?',
-    promptHi: 'यूज़र के टाइप करते ही 200 ग्राहकों के नाम फ़िल्टर करने हैं। सबसे सही तरीका कौन-सा है?',
-    options: [
-      'Lowercase both the query and customer name with .includes()',
-      'Use exact === matching only',
-      'Reload the full browser window on every keystroke',
-      'Hide customers with CSS display: none manually by ID',
-    ],
-    answerIndex: 0,
-    skill: 'JavaScript',
-  },
-  // 5 Output Prediction (1 mark, 60s each)
-  {
-    id: 'q6',
-    section: 'output',
-    marks: 1,
-    timerSec: 60,
-    code: `const names = ['Asha', 'Rohan', 'Meera'];
-const res = names.filter(n => n.toLowerCase().includes('a')).length;
-console.log(res);`,
-    promptEn: 'What gets logged to the console?',
-    promptHi: 'कंसोल में क्या प्रिंट होगा?',
-    options: ['3', '2', '1', '0'],
-    answerIndex: 0,
-    skill: 'JavaScript',
-  },
-  {
-    id: 'q7',
-    section: 'output',
-    marks: 1,
-    timerSec: 60,
-    code: `.nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}`,
-    promptEn: 'What happens when the container becomes narrower than all links combined?',
-    promptHi: 'जब कंटेनर सभी लिंक की कुल चौड़ाई से छोटा हो जाता है तो क्या होता है?',
-    options: [
-      'Extra links wrap smoothly onto the next row',
-      'Links disappear completely',
-      'The browser crashes',
-      'All links stack vertically even on desktop',
-    ],
-    answerIndex: 0,
-    skill: 'Responsive Flexbox',
-  },
-  {
-    id: 'q8',
-    section: 'output',
-    marks: 1,
-    timerSec: 60,
-    code: `const score = 14;
-const status = score >= 15 ? 'Pass' : score >= 13 ? 'Human Review' : 'Learn';
-console.log(status);`,
-    promptEn: 'Predict the output of status.',
-    promptHi: 'status का आउटपुट क्या होगा?',
-    options: ['Human Review', 'Pass', 'Learn', 'undefined'],
-    answerIndex: 0,
-    skill: 'JavaScript',
-  },
-  {
-    id: 'q9',
-    section: 'output',
-    marks: 1,
-    timerSec: 60,
-    code: `const [count, setCount] = useState(0);
-// User clicks button once:
-setCount(count + 1);
-setCount(count + 1);`,
-    promptEn: 'In React, what will count render as after that single click?',
-    promptHi: 'React में एक क्लिक के बाद count का मान क्या दिखेगा?',
-    options: ['1 (same snapshot of count in both calls)', '2', '0', 'NaN'],
-    answerIndex: 0,
-    skill: 'React',
-  },
-  {
-    id: 'q10',
-    section: 'output',
-    marks: 1,
-    timerSec: 60,
-    code: `const items = [10, 20, 30];
-const total = items.reduce((sum, n) => sum + n, 0);
-console.log(total);`,
-    promptEn: 'What is logged?',
-    promptHi: 'क्या लॉग होगा?',
-    options: ['60', '30', '102030', '0'],
-    answerIndex: 0,
-    skill: 'JavaScript',
-  },
-  // 2 Find the Mistake (2.5 marks each, 150s each)
-  {
-    id: 'q11',
-    section: 'mistake',
-    marks: 2.5,
-    timerSec: 150,
-    code: `function CustomerList({ list, query }) {
-  const filtered = list.filter(c => c.name.includes(query));
-  return filtered.map(c => <li>{c.name}</li>);
-}`,
-    promptEn: 'Pick the BIGGEST real-world bug in this search component.',
-    promptHi: 'इस सर्च कंपोनेंट में सबसे बड़ी गलती चुनें।',
-    options: [
-      'Case-sensitive filter AND missing React key prop on <li>',
-      'Missing semicolon after return',
-      'Function name must be lowercase',
-      'filter() cannot run on arrays',
-    ],
-    answerIndex: 0,
-    skill: 'React',
-  },
-  {
-    id: 'q12',
-    section: 'mistake',
-    marks: 2.5,
-    timerSec: 150,
-    code: `.topbar {
-  display: flex;
-  width: 1200px;
-  overflow: hidden;
-}`,
-    promptEn: 'Why does this navbar break on a 360px phone screen?',
-    promptHi: 'यह नैवबार 360px फ़ोन स्क्रीन पर क्यों टूटता है?',
-    options: [
-      'Fixed width: 1200px + overflow: hidden cuts off links instead of wrapping',
-      'display: flex is not supported on mobile',
-      'Class names cannot be called .topbar',
-      'It needs margin: 100px',
-    ],
-    answerIndex: 0,
-    skill: 'Responsive Flexbox',
-  },
-  // 1 Small Task (7 marks, 7 min)
-  {
-    id: 'q13',
-    section: 'task',
-    type: 'text',
-    marks: 7,
-    timerSec: 420,
-    promptEn: 'Write the minimal CSS rules to make `.nav-links` display links in one row on desktop, keep a 12px gap, and wrap cleanly on narrow phone screens.',
-    promptHi: '`.nav-links` को डेस्कटॉप पर एक लाइन में रखने, 12px गैप देने और छोटे फ़ोन पर अगली लाइन में रैप करने के लिए न्यूनतम CSS लिखें।',
-    placeholder: `.nav-links {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 12px;\n}`,
-    keywords: ['flex', 'wrap', 'gap'],
-    skill: 'Responsive Flexbox',
-  },
-  // 1 Explain Your Answer (3 marks, 3 min)
-  {
-    id: 'q14',
-    section: 'explain',
-    type: 'text',
-    marks: 3,
-    timerSec: 180,
-    promptEn: 'In plain words (English or Hindi), explain why we convert both the search query and customer name to lowercase before filtering.',
-    promptHi: 'सरल शब्दों में (अंग्रेज़ी या हिंदी में) समझाएँ कि फ़िल्टर करने से पहले सर्च क्वेरी और ग्राहक के नाम दोनों को lowercase में क्यों बदलते हैं।',
-    placeholder: 'So typing "asha" still matches "Asha" regardless of capital letters...',
-    keywords: ['case', 'capital', 'match', 'small', 'letter', 'uppercase', 'सही', 'छोटे', 'बड़े'],
-    skill: 'JavaScript',
   },
 ];
 
@@ -973,11 +733,11 @@ export const INITIAL_NOTIFICATIONS = [
   },
   {
     id: 'n-2',
-    title: 'Entry Test available — Frontend Developer v1',
-    detail: '14 questions · 25 min · 3 attempts max. Camera + tab warnings enabled.',
+    title: 'Live code tests are open',
+    detail: 'Pass one to earn a badge that jobs ask for.',
     time: '2h ago',
     read: false,
-    targetView: 'entry-test',
+    targetView: 'tests',
   },
   {
     id: 'n-3',

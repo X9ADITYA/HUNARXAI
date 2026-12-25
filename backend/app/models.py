@@ -354,12 +354,24 @@ class LiveApplication(Base):
     stage: Mapped[str | None] = mapped_column(String, nullable=True)  # None is new; shortlisted, passed_over
     note: Mapped[str | None] = mapped_column(Text, nullable=True)  # only the employer sees it
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # by the employer
+
+
+class StudentAnalysis(Base):
+    """The latest AI analysis of one student's tests, asked for by a reviewer."""
+    __tablename__ = "student_analyses"
+    __table_args__ = {"schema": "app"}
+    user_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), primary_key=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    analysis: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
 class PeerSession(Base):
     __tablename__ = "peer_sessions"
     __table_args__ = (
         UniqueConstraint("starts_at", "track", name="uq_peer_session_slot"),
+        UniqueConstraint("room_code", name="uq_peer_session_room"),
         {"schema": "app"},
     )
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -371,6 +383,8 @@ class PeerSession(Base):
     preparing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     forming_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     formed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    room_code: Mapped[str | None] = mapped_column(String, nullable=True)  # only a room that two friends start themselves
+    over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # known once such a room runs
 
 
 class PeerGroup(Base):
@@ -454,3 +468,19 @@ class PeerVideo(Base):
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PeerTrace(Base):
+    """One student's mouse moves and highlights on the shared board, as gzipped JSON."""
+    __tablename__ = "peer_traces"
+    __table_args__ = (
+        UniqueConstraint("group_id", "slot", "phase", "seq", name="uq_peer_trace_piece"),
+        {"schema": "app"},
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("app.peer_sessions.id"), nullable=False)
+    group_id: Mapped[str] = mapped_column(ForeignKey("app.peer_groups.id"), nullable=False)
+    slot: Mapped[int] = mapped_column(Integer, nullable=False)
+    phase: Mapped[int] = mapped_column(Integer, nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
-from app.badges import COUNTS, WAITING, actions_done, all_badges, badge_states, top_badges
+from app.badges import COUNTS, WAITING, actions_done, all_badges, badge_states, test_states, tests_to_take, top_badges
 from app.clock import utc_now
 from app.db import get_db
 from app.errors import api_error
@@ -24,6 +24,7 @@ from app.integrity_client import IntegrityUnavailable, integrity_post_sync
 from app.live_test import recording_path
 from app.models import IdentityView, Invite, Job, LiveApplication, LiveTest, User
 from app.permissions import require_type
+from app.results import discussion_state
 
 router = APIRouter(prefix="/api/hiring")
 
@@ -87,6 +88,12 @@ def _student_tests(db: Session, student_id: str) -> list[LiveTest]:
     return list(db.scalars(select(LiveTest).where(LiveTest.user_id == student_id)).all())
 
 
+def _standing(db: Session, student_id: str, catalog: dict[str, Any], rows: list[LiveTest] | None = None) -> dict[str, str]:
+    """Where a student stands on every badge."""
+    rows = _student_tests(db, student_id) if rows is None else rows
+    return badge_states(catalog["tests"], rows, catalog["passMark"], discussion_state(db, student_id))
+
+
 def _can_use(job: Job, states: dict[str, str]) -> bool:
     return all(states.get(badge) == "passed" for badge in job.tests or [])
 
@@ -123,7 +130,7 @@ def badges(db: Session = Depends(get_db), user: User = Depends(get_current_user)
         return _no_catalog()
     reply: dict[str, Any] = {"badges": all_badges(tests["tests"])}
     if user.type == "student":
-        reply["states"] = badge_states(tests["tests"], _student_tests(db, user.id), tests["passMark"])
+        reply["states"] = _standing(db, user.id, tests)
     return reply
 
 
@@ -168,7 +175,8 @@ def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
             tests = _catalog()
         except IntegrityUnavailable:
             return _no_catalog()
-        states = badge_states(tests["tests"], _student_tests(db, user.id), tests["passMark"])
+        rows = _student_tests(db, user.id)
+        states, each = _standing(db, user.id, tests, rows), test_states(tests["tests"], rows, tests["passMark"])
     reply = []
     for job in db.scalars(query).all():
         if not job.tests:
@@ -182,6 +190,7 @@ def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
             if not item["open"] and not item["applied"]:
                 continue
             item["states"] = {badge: states.get(badge, "not_passed") for badge in job.tests}
+            item["toTake"] = tests_to_take(tests["tests"], job.tests, states, each)
             item["canApply"] = item["open"] and not item["applied"] and _can_use(job, states)
         reply.append(item)
     return reply
@@ -211,12 +220,37 @@ def apply(job_id: JobId, db: Session = Depends(get_db), user: User = Depends(get
             tests = _catalog()
         except IntegrityUnavailable:
             return _no_catalog()
-        if not _can_use(job, badge_states(tests["tests"], _student_tests(db, user.id), tests["passMark"])):
+        if not _can_use(job, _standing(db, user.id, tests)):
             return api_error("NOT_PASSED", "Earn every badge this job asks for first.")
         existing = LiveApplication(id="lapp_" + uuid.uuid4().hex, job_id=job.id, student_id=user.id, created_at=utc_now())
         db.add(existing)
         db.commit()
     return {"applicationId": existing.id}
+
+
+@router.get("/notifications")
+def notifications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The latest applications to this employer's jobs, newest first. Codes only."""
+    require_type(user, {"employer"})
+    mine = (select(LiveApplication, Job, User.candidate_code).join(Job, Job.id == LiveApplication.job_id)
+            .join(User, User.id == LiveApplication.student_id).where(Job.employer_id == user.id))
+    unseen = db.scalar(select(func.count()).select_from(mine.where(LiveApplication.seen_at.is_(None)).with_only_columns(LiveApplication.id).subquery()))
+    return {"unseen": unseen, "items": [{
+        "id": application.id, "jobId": job.id, "jobTitle": job.title, "candidateCode": code,
+        "at": application.created_at.isoformat(), "seen": application.seen_at is not None,
+    } for application, job, code in db.execute(mine.order_by(LiveApplication.created_at.desc(), LiveApplication.id).limit(20)).all()]}
+
+
+@router.post("/notifications/seen")
+def notifications_seen(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, {"employer"})
+    now = utc_now()
+    jobs_of_mine = select(Job.id).where(Job.employer_id == user.id)
+    for application in db.scalars(select(LiveApplication).where(
+            LiveApplication.job_id.in_(jobs_of_mine), LiveApplication.seen_at.is_(None))).all():
+        application.seen_at = now
+    db.commit()
+    return {"unseen": 0}
 
 
 @router.get("/jobs/{job_id}/applicants")
@@ -232,7 +266,7 @@ def applicants(job_id: JobId, db: Session = Depends(get_db), user: User = Depend
     for application in db.scalars(select(LiveApplication).where(LiveApplication.job_id == job.id)).all():
         student = db.get(User, application.student_id)
         rows = _student_tests(db, student.id)
-        states = badge_states(tests, rows, pass_mark)
+        states = _standing(db, student.id, reply, rows)
         if not _can_use(job, states):
             continue  # a reviewer has since stopped a test from counting
         results, reviewed = [], False

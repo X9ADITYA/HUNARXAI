@@ -5,15 +5,18 @@ export type PhaseKind = 'prepare' | 'teach' | 'doubts' | 'explain' | 'answer';
 export type Phase = {
   index: number; kind: PhaseKind; round: number; rounds: number;
   startsAt: string; endsAt: string; youTeach: boolean | null;
+  ready: number[]; // who wants to go on early, in a friends' room
 };
 export type Session = {
   id: string; track: string; subjects: Text[]; startsAt: string; pace: 'full' | 'quick';
   minutes: number; places: number; booked: number; joined: boolean; status: 'upcoming' | 'open' | 'live' | 'over';
+  roomCode: string | null; // only a room that friends start themselves
 };
 export type Signal = { id: number; kind: 'hello' | 'offer' | 'answer' | 'bye'; data: string };
 export type Room = {
   status: 'waiting' | 'live' | 'finished' | 'not_matched';
   serverNow: string; startsAt: string; checkedIn: number; segmentSeconds: number; phaseCount: number;
+  roomCode: string | null;
   phase: Phase | null;
   me: { slot: number; candidateCode: string } | null;
   partner: { slot: number; candidateCode: string; online: boolean } | null;
@@ -59,6 +62,17 @@ export function instructionKey({ kind, youTeach }: Pick<Phase, 'kind' | 'youTeac
   if (kind === 'teach') return youTeach ? 'teachYou' : 'teachPartner';
   if (kind === 'doubts') return youTeach ? 'doubtsYou' : 'doubtsPartner';
   return kind;
+}
+
+/** Whether this student is asked to end the step early, by the same rule as the server. */
+export const mayGoOn = ({ kind, youTeach }: Pick<Phase, 'kind' | 'youTeach'>) =>
+  kind === 'teach' ? youTeach === true : kind === 'doubts' ? youTeach === false : true;
+
+/** What the moderator adds during a step: nothing is heard, or time is almost over. */
+export function nudgeOf(phase: Pick<Phase, 'kind' | 'youTeach'>, leftMs: number, quietMs: number): 'quiet' | 'time' | null {
+  if (phase.kind === 'prepare') return null;
+  if (leftMs < 15_000) return 'time';
+  return quietMs > 10_000 && (phase.kind !== 'teach' || phase.youTeach) && phase.kind !== 'doubts' ? 'quiet' : null;
 }
 
 /** The call has no sound while each student talks to the AI. */

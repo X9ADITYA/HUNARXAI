@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import analysis
 import config
 import hearing
 import judge0
@@ -255,6 +256,16 @@ def peer_question(request: PeerQuestionRequest):
 def peer_report(request: PeerReportRequest):
     data = request.model_dump()
     return peer.report(data["challenges"], data["students"])
+
+
+class AnalysisRequest(BaseModel):
+    tests: list[dict] = Field(max_length=50)
+    discussions: list[dict] = Field(max_length=20)
+
+
+@app.post("/integrity/student/analysis", dependencies=[Depends(require_key)])
+def student_analysis(request: AnalysisRequest):
+    return analysis.analyse(request.tests, request.discussions)
 
 
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])

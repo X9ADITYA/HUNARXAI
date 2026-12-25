@@ -3,9 +3,12 @@
 Rules without a database are in peer_plan.py. No lock or transaction is held while the integrity service is called.
 """
 import base64
+import json
 import logging
+import secrets
 import time
 import uuid
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -26,13 +29,17 @@ from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error
 from app.integrity_client import IntegrityUnavailable, integrity_post_sync
-from app.models import PeerAudio, PeerGroup, PeerMember, PeerSession, PeerSignal, PeerVideo, User
+from app.models import PeerAudio, PeerGroup, PeerMember, PeerSession, PeerSignal, PeerTrace, PeerVideo, User
 from app.permissions import require_type
 
 router = APIRouter(prefix="/api/peer")
 logger = logging.getLogger(__name__)
 
 PLACES = 40
+ROOM_PLACES = 2  # a room that two friends start themselves
+ROOM_WAIT = timedelta(days=1)  # how long the first one can wait there
+ROOM_STARTS_IN = timedelta(seconds=4)  # once both are in
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no letters that look like digits
 ROOM_OPENS = timedelta(minutes=10)
 FURTHEST_START = timedelta(days=365)
 PRESENT = timedelta(seconds=30)  # polled this recently: counted, and placed in a group
@@ -48,8 +55,12 @@ RETRY_SECONDS = 60  # for lost transcripts, so that a report always ends before 
 MAX_AUDIO_BYTES = 600 * 1024
 MAX_VIDEO_BYTES = 900 * 1024
 MAX_PIECES = 60  # of one student in one phase
+ENOUGH_WORDS = 45  # to ask a question about, before half of the time is over
 MAX_SIGNALS = 300  # to one student in one round
 MAX_SIGNAL_BYTES = 64 * 1024
+MAX_TRACE_BYTES = 128 * 1024
+MAX_TRACE_JSON = 1024 * 1024
+ON_BOARD = {"teach", "doubts"}  # both students see the same challenge
 RECORDED = {"teach", "doubts", "explain", "answer"}
 EMPTY = {"en": "", "hi": ""}
 
@@ -72,6 +83,20 @@ class NewSession(BaseModel):
 class JoinRequest(BaseModel):
     consent: bool
     lang: Literal["en", "hi"]
+
+
+class NewRoom(JoinRequest):
+    track: Literal["web", "data"]
+    pace: Literal["full", "quick"]
+
+
+class RoomCode(JoinRequest):
+    code: str = Field(min_length=4, max_length=12)
+
+
+class NextRequest(BaseModel):
+    phase: int = Field(ge=0, lt=14)  # so that a late click does not end the phase after it
+    end: bool = False
 
 
 class RoomRequest(BaseModel):
@@ -117,11 +142,12 @@ def _lock(db: Session, row) -> None:
 
 
 def _over_at(session: PeerSession) -> datetime:
-    return (session.formed_at or session.starts_at) + timedelta(seconds=rules.total_seconds(session.pace))
+    rounds = 1 if session.room_code else 2
+    return session.over_at or (session.formed_at or session.starts_at) + timedelta(seconds=rules.total_seconds(session.pace, rounds))
 
 
 def _status(session: PeerSession, now: datetime) -> str:
-    if now < session.starts_at - ROOM_OPENS:
+    if now < session.starts_at - ROOM_OPENS and not session.room_code:
         return "upcoming"
     if now < session.starts_at:
         return "open"
@@ -135,12 +161,17 @@ def _session_reply(session: PeerSession, booked: int, joined: bool, now: datetim
         "subjects": rules.SUBJECTS[session.track],
         "startsAt": _iso(session.starts_at),
         "pace": session.pace,
-        "minutes": rules.total_seconds(session.pace) // 60,
-        "places": PLACES,
+        "minutes": round(rules.total_seconds(session.pace, 1 if session.room_code else 2) / 60),
+        "places": _places(session),
+        "roomCode": session.room_code,
         "booked": booked,
         "joined": joined,
         "status": _status(session, now),
     }
+
+
+def _places(session: PeerSession) -> int:
+    return ROOM_PLACES if session.room_code else PLACES
 
 
 def _booked(db: Session, session_id: str) -> int:
@@ -188,6 +219,7 @@ def sessions(db: Session = Depends(get_db), user: User = Depends(get_current_use
     query = select(PeerSession).order_by(PeerSession.starts_at, PeerSession.track)
     if user.type == "student":
         query = query.where(or_(PeerSession.starts_at > now - timedelta(days=1), PeerSession.id.in_(mine)))
+        query = query.where(or_(PeerSession.room_code.is_(None), PeerSession.id.in_(mine)))
     booked = dict(db.execute(select(PeerMember.session_id, func.count()).group_by(PeerMember.session_id)).all())
     replies = [_session_reply(s, booked.get(s.id, 0), s.id in mine, now) for s in db.scalars(query).all()]
     if user.type == "student":
@@ -211,6 +243,10 @@ def create_session(payload: NewSession, db: Session = Depends(get_db), user: Use
 @router.post("/sessions/{session_id}/join")
 def join(session_id: SessionId, payload: JoinRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
+    return _join(db, session_id, payload, user)
+
+
+def _join(db: Session, session_id: str, payload: JoinRequest, user: User):
     if not payload.consent:
         return api_error("VALIDATION", "Consent is required.")
     session = _find(db, session_id, lock=True)
@@ -219,7 +255,7 @@ def join(session_id: SessionId, payload: JoinRequest, db: Session = Depends(get_
         return api_error("WRONG_STATE", "This session has already started.")
     member = _membership(db, session_id, user)
     if member is None:
-        if _booked(db, session_id) >= PLACES:
+        if _booked(db, session_id) >= _places(session):
             return api_error("WRONG_STATE", "This session is full.")
         member = PeerMember(id="mem_" + uuid.uuid4().hex, session_id=session_id, user_id=user.id, joined_at=now)
         db.add(member)
@@ -246,6 +282,71 @@ def leave(session_id: SessionId, db: Session = Depends(get_db), user: User = Dep
         db.delete(member)
     db.commit()
     return _session_reply(session, _booked(db, session_id), False, now)
+
+
+# ---- A room two friends start themselves ----
+
+
+@router.post("/rooms")
+def open_room(payload: NewRoom, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The test begins as soon as two students are in the room, at any time."""
+    require_type(user, {"student"})
+    if not payload.consent:
+        return api_error("VALIDATION", "Consent is required.")
+    now = utc_now()
+    session = PeerSession(
+        id="peer_" + uuid.uuid4().hex, track=payload.track, pace=payload.pace, created_at=now, starts_at=now + ROOM_WAIT,
+        room_code="".join(secrets.choice(CODE_LETTERS) for _ in range(6)),
+    )
+    db.add(session)
+    db.commit()
+    return _join(db, session.id, payload, user)
+
+
+@router.post("/rooms/join")
+def join_room(payload: RoomCode, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, {"student"})
+    session = db.scalar(select(PeerSession).where(PeerSession.room_code == payload.code.strip().upper()))
+    if session is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if _membership(db, session.id, user) is not None:  # coming back
+        return _session_reply(session, _booked(db, session.id), True, utc_now())
+    return _join(db, session.id, payload, user)
+
+
+def _begin_when_both_are_in(db: Session, session: PeerSession, now: datetime) -> None:
+    here = select(func.count()).select_from(PeerMember).where(
+        PeerMember.session_id == session.id, PeerMember.last_seen_at >= now - ONLINE)
+    if session.starts_at - now <= ROOM_STARTS_IN or db.scalar(here) < ROOM_PLACES:
+        return
+    _lock(db, session)
+    if session.starts_at - now > ROOM_STARTS_IN:
+        session.starts_at = now + ROOM_STARTS_IN
+    db.commit()
+
+
+@router.post("/sessions/{session_id}/next")
+def next_phase(session_id: SessionId, payload: NextRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Friends in their own room can go on early, or end the whole test."""
+    member, group = _grouped(db, session_id, user)
+    session = _find(db, session_id)
+    _lock(db, group)
+    now = utc_now()
+    phase = rules.current_phase(group.plan, now)
+    if not session.room_code or phase is None:
+        raise _WrongState()
+    if phase["index"] != payload.phase:
+        return {"moved": False}
+    ready = {*phase.get("ready", []), member.slot}
+    here = set(db.scalars(select(PeerMember.slot).where(PeerMember.group_id == group.id, PeerMember.last_seen_at >= now - ONLINE)))
+    moved = payload.end or not (rules.may_end(phase, member.slot) & here) - ready
+    if moved:
+        group.plan = rules.end_early(group.plan, phase["index"], now, everything=payload.end)
+        session.over_at = rules.ends(group.plan[-1])
+    else:
+        group.plan = [{**p, "ready": sorted(ready)} if p["index"] == phase["index"] else p for p in group.plan]
+    db.commit()
+    return {"moved": moved}
 
 
 # ---- Forming the groups ----
@@ -329,6 +430,8 @@ def _form_groups(db: Session, session: PeerSession) -> None:
             for slot, member in enumerate(present[used:used + size]):
                 member.group_id, member.slot = group.id, slot
             used += size
+            if session.room_code:
+                session.over_at = rules.ends(group.plan[-1])
         session.formed_at = now
     db.commit()
 
@@ -359,6 +462,7 @@ def _keep_question(db: Session, group: PeerGroup, phase: dict[str, Any], slot: i
     """The first question stored for a phase stays. An early one is too late once the phase has begun."""
     key = rules.question_key(phase["index"], slot)
     _lock(db, group)
+    phase = group.plan[phase["index"]]  # it may have moved
     if group.questions.get(key) is None and not (early and utc_now() >= rules.starts(phase)):
         group.questions = {**group.questions, key: question}
     db.commit()
@@ -380,11 +484,13 @@ def _question(db: Session, group: PeerGroup, phase: dict[str, Any], slot: int) -
 def room(session_id: SessionId, payload: RoomRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     session, member = _joined(db, session_id, user)
     now = utc_now()
-    if now < session.starts_at - ROOM_OPENS:
+    if _status(session, now) == "upcoming":
         return api_error("WRONG_STATE", "The room opens 10 minutes before the start.")
     member.last_seen_at = now
     member.checked_in_at = member.checked_in_at or now
     db.commit()
+    if session.room_code and session.formed_at is None:
+        _begin_when_both_are_in(db, session, now)
     if now >= session.starts_at and session.formed_at is None:
         _form_groups(db, session)
         db.refresh(member)
@@ -407,6 +513,7 @@ def room(session_id: SessionId, payload: RoomRequest, db: Session = Depends(get_
             PeerMember.session_id == session_id, PeerMember.last_seen_at >= now - PRESENT)),
         "segmentSeconds": rules.SEGMENT_SECONDS[session.pace],
         "phaseCount": len(group.plan) if group else 2 * len(rules.ROUND_PHASES),
+        "roomCode": session.room_code,
         "phase": None, "me": None, "partner": None, "offerer": False, "card": None, "question": None,
         "signals": [],
         "iceServers": _ice_servers(),
@@ -428,6 +535,7 @@ def room(session_id: SessionId, payload: RoomRequest, db: Session = Depends(get_
             "index": phase["index"], "kind": phase["kind"], "round": number, "rounds": group.plan[-1]["round"],
             "startsAt": _iso(rules.starts(phase)), "endsAt": _iso(rules.ends(phase)),
             "youTeach": None if teacher is None else teacher == slot,
+            "ready": phase.get("ready", []),
         },
         me={"slot": slot, "candidateCode": _code_of(db, member)},
         partner={"slot": partner.slot, "candidateCode": _code_of(db, partner), "online": now - partner.last_seen_at < ONLINE},
@@ -533,6 +641,49 @@ def add_video(
     return {"phase": phase, "seq": seq}
 
 
+def _read_trace(data: bytes) -> list[list[Any]] | None:
+    """The events in one gzipped piece, or None when it is not what the test page sends."""
+    try:
+        reader = zlib.decompressobj(wbits=31)
+        text = reader.decompress(data, MAX_TRACE_JSON)
+        events = json.loads(text) if reader.eof else None
+    except (zlib.error, ValueError, RecursionError):
+        return None
+    fine = isinstance(events, list) and all(
+        isinstance(e, list) and 2 <= len(e) <= 6 and e[0] in ("p", "o", "h", "x")
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e7 for v in e[1:]) for e in events)
+    return events if fine else None
+
+
+@router.put("/sessions/{session_id}/trace/{phase}/{seq}")
+def add_trace(
+    session_id: SessionId,
+    phase: PhaseIndex,
+    seq: Sequence,
+    data: Annotated[bytes, Body(media_type="application/gzip")],
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """What this student's mouse did on the shared board: [kind, ms into the phase, ...]."""
+    member, group = _grouped(db, session_id, user)
+    if len(data) > MAX_TRACE_BYTES or _read_trace(data) is None:
+        raise HTTPException(status_code=422, detail="This is not a piece of the board's log.")
+    if phase >= len(group.plan):
+        raise HTTPException(status_code=422, detail="There is no such phase.")
+    part = group.plan[phase]
+    if part["kind"] not in ON_BOARD or not rules.starts(part) <= utc_now() <= rules.ends(part) + VIDEO_GRACE:
+        raise _WrongState()
+    known = db.scalar(select(func.count()).select_from(PeerTrace).where(
+        PeerTrace.group_id == group.id, PeerTrace.slot == member.slot, PeerTrace.phase == phase))
+    if known >= MAX_PIECES:
+        raise HTTPException(status_code=422, detail="Too many pieces for this phase.")
+    db.execute(pg_insert(PeerTrace).values(
+        id="ptr_" + uuid.uuid4().hex, session_id=session_id, group_id=group.id, slot=member.slot, phase=phase, seq=seq, data=data,
+    ).on_conflict_do_nothing())
+    db.commit()
+    return {"phase": phase, "seq": seq}
+
+
 def _hear_piece(audio_id: str) -> None:
     if _transcribe(audio_id):
         _ask_moderator(audio_id)
@@ -565,7 +716,7 @@ def _texts(db: Session, group_id: str, slot: int) -> dict[int, str]:
 
 
 def _ask_moderator(audio_id: str) -> None:
-    """The first piece after half of a teach or explain phase brings one AI question for the next phase."""
+    """After half of a teach or explain phase, or enough words, the AI writes one question for the next phase."""
     with SessionLocal() as db:
         audio = db.get(PeerAudio, audio_id)
         group = db.get(PeerGroup, audio.group_id, with_for_update=True)
@@ -576,7 +727,8 @@ def _ask_moderator(audio_id: str) -> None:
         key = rules.question_key(after["index"], audio.slot)
         half = rules.starts(phase) + (rules.ends(phase) - rules.starts(phase)) / 2
         transcript = _texts(db, group.id, audio.slot).get(audio.phase)
-        if audio.received_at < half or utc_now() >= rules.starts(after) or key in group.questions or not transcript:
+        enough = audio.received_at >= half or len((transcript or "").split()) >= ENOUGH_WORDS
+        if not enough or utc_now() >= rules.starts(after) or key in group.questions or not transcript:
             return
         group.questions = {**group.questions, key: None}  # asked, no answer yet
         db.commit()
@@ -719,6 +871,33 @@ def all_reports(session_id: SessionId, db: Session = Depends(get_db), user: User
         })
     students.sort(key=lambda s: (s["group"] is None, s["group"] or 0, s["slot"] or 0, s["candidateCode"]))
     return {"session": _session_reply(session, len(members), False, utc_now()), "students": students}
+
+
+@router.get("/sessions/{session_id}/board/{candidate_code}")
+def board(session_id: SessionId, candidate_code: Annotated[str, PathParameter(min_length=1, max_length=20)],
+          db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The shared board of this student's pair, phase by phase, to play again."""
+    require_type(user, {"reviewer"})
+    member = db.scalar(select(PeerMember).join(User, User.id == PeerMember.user_id)
+                       .where(PeerMember.session_id == session_id, User.candidate_code == candidate_code))
+    if member is None or member.group_id is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    group = db.get(PeerGroup, member.group_id)
+    codes = {m.slot: _code_of(db, m) for m in db.scalars(select(PeerMember).where(PeerMember.group_id == group.id)).all()}
+    traces = db.scalars(select(PeerTrace).where(PeerTrace.group_id == group.id).order_by(PeerTrace.phase, PeerTrace.seq)).all()
+    parts = []
+    for phase in group.plan:
+        pair = rules.pair_of(phase["round"], member.slot)
+        events = [[codes[t.slot], *event] for t in traces if t.phase == phase["index"] and t.slot in pair for event in _read_trace(t.data) or []]
+        if events:
+            parts.append({
+                "phase": phase["index"], "kind": phase["kind"], "round": phase["round"],
+                "teacher": codes[rules.teacher_of(phase, member.slot)],
+                "ms": int((rules.ends(phase) - rules.starts(phase)).total_seconds() * 1000),
+                "card": _card(phase, member.slot, group.challenges),
+                "events": sorted(events, key=lambda e: e[2]),
+            })
+    return {"parts": parts}
 
 
 def _piece_reply(db: Session, user: User, model: type, piece_id: str, media_type: str) -> FileResponse:

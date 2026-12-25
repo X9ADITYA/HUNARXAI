@@ -23,9 +23,12 @@ export function createCall(o: {
   look: () => Look;
   send: (kind: Signal['kind'], data: string) => Promise<unknown>;
   onChange: () => void;
+  onBoard: (text: string) => void;
+  onBoardOpen: () => void;
 }) {
   let pc: RTCPeerConnection | null = null;
   let channel: RTCDataChannel | null = null;
+  let board: RTCDataChannel | null = null; // mouse pointers and highlights
   let helloId = '';
   let offerId = '';
   let tries = 0;
@@ -36,7 +39,7 @@ export function createCall(o: {
     since: performance.now(),
     remote: null as MediaStream | null,
     partner: { camera: false, muted: false } as Look,
-    handle, tick, setCamera, tellPartner, close, greet,
+    handle, tick, setCamera, tellPartner, sendBoard, close, greet,
   };
 
   function setState(state: CallState) {
@@ -72,6 +75,9 @@ export function createCall(o: {
     channel.onmessage = ({ data }) => {
       try { call.partner = JSON.parse(data); o.onChange(); } catch { /* not ours */ }
     };
+    board = made.createDataChannel('board', { negotiated: true, id: 1 });
+    board.onopen = o.onBoardOpen;
+    board.onmessage = ({ data }) => o.onBoard(data);
     made.ontrack = ({ track }) => { remote.addTrack(track); o.onChange(); };
     made.onconnectionstatechange = () => {
       if (pc !== made) return;
@@ -140,6 +146,10 @@ export function createCall(o: {
 
   function tellPartner() {
     if (channel?.readyState === 'open') channel.send(JSON.stringify(o.look()));
+  }
+
+  function sendBoard(text: string) {
+    if (board?.readyState === 'open') board.send(text);
   }
 
   function close() {

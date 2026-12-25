@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { DISCUSSION, jobFirst, nextStep, testLink } from '../tests/logic';
 import StudentProfile from './StudentProfile';
-import { Badge, RolePage, card, jobLine, primary, secondary, useAction } from './common';
+import { Badge, RolePage, card, jobLine, primary, secondary, testName, useAction } from './common';
 
-const STATE = { passed: 'Earned', checking: 'Waiting for a reviewer', not_passed: 'Not earned yet' };
+const STATE = { passed: 'Earned', checking: 'Being checked', not_passed: 'Not earned yet' };
 
 export default function StudentJobs() {
   return (
@@ -14,13 +15,14 @@ export default function StudentJobs() {
 }
 
 function Jobs({ call }) {
+  const wanted = useSearchParams()[0].get('job'); // the job a test was just taken for
   const [data, setData] = useState(null);
   const { busy, error, run } = useAction();
   const load = useCallback(() => run(async () => {
-    const [mine, jobs, invites] = await Promise.all([
-      call('/api/hiring/badges'), call('/api/hiring/jobs'), call('/api/invites'),
+    const [mine, jobs, invites, { tests: catalog }] = await Promise.all([
+      call('/api/hiring/badges'), call('/api/hiring/jobs'), call('/api/invites'), call('/api/hiring/tests'),
     ]);
-    setData({ ...mine, jobs, invites });
+    setData({ ...mine, jobs, invites, catalog });
   }), [call, run]);
   useEffect(() => { load(); }, [load]);
 
@@ -29,7 +31,7 @@ function Jobs({ call }) {
   if (!data) return <p role="status">{error || 'Loading…'}</p>;
   return (
     <div className="space-y-4">
-      <Link to="/student/peer" className={`${card} block font-bold text-[#2554E8] underline`}>Peer teaching test: teach another student live</Link>
+      <Link to="/student/tests" className={`${card} block font-bold text-[#2554E8] underline`}>See all tests and my scores</Link>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {data.invites.map((invite) => (
         <div key={invite.id} className={card}>
@@ -48,34 +50,55 @@ function Jobs({ call }) {
         <div className="flex flex-wrap gap-2">
           {data.badges.map((badge) => <Badge key={badge.id} badge={badge} state={data.states[badge.id]} />)}
         </div>
-        <p className="mt-2 text-xs">Green is earned, yellow is waiting for a reviewer. Pass a live test to earn one.</p>
+        <p className="mt-2 text-xs">Green is earned, yellow is being checked. Pass a test to earn one.</p>
       </section>
       <StudentProfile call={call} />
       {data.jobs.length === 0 && <p>No employer has an open job right now.</p>}
-      {data.jobs.map((job) => (
-        <article key={job.id} className={card}>
-          <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>
-          <p className="text-sm">{jobLine(job)}</p>
-          <p className="text-sm opacity-70">{job.description}</p>
-          <ul className="my-3 space-y-2">
-            {job.badges.map((id) => {
-              const badge = data.badges.find((b) => b.id === id);
-              return (
-                <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="flex flex-wrap items-center gap-2"><Badge badge={badge} state={job.states[id]} />{STATE[job.states[id]]}</span>
-                  {job.states[id] === 'not_passed' && badge?.kind === 'skill' && (
-                    <Link to={`/student/live-test?test=${id}`} className="font-bold text-[#2554E8] underline">Take the test</Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {job.applied ? <p className="font-bold text-[#0B7A55]">Applied</p> : (
-            <button type="button" disabled={busy || !job.canApply} className={primary} onClick={() => act(`/api/hiring/jobs/${job.id}/apply`, {})}>Apply</button>
-          )}
-        </article>
+      {jobFirst(data.jobs, wanted).map((job) => (
+        <JobCard key={job.id} job={job} data={data} busy={busy} marked={job.id === wanted}
+          onApply={() => act(`/api/hiring/jobs/${job.id}/apply`, {})} />
       ))}
       <button type="button" disabled={busy} onClick={load} className="text-sm underline">Refresh</button>
     </div>
+  );
+}
+
+/** A job is also the list of tests that lead to it. */
+function JobCard({ job, data, busy, marked, onApply }) {
+  const step = nextStep(job);
+  const held = job.badges.filter((id) => job.states[id] === 'passed').length;
+  return (
+    <article className={`${card} space-y-3 ${marked ? 'ring-2 ring-[#2554E8]' : ''}`}>
+      <div>
+        <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>
+        <p className="text-sm">{jobLine(job)}</p>
+        <p className="text-sm opacity-70">{job.description}</p>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-sm font-bold">{held} of {job.badges.length} {job.badges.length === 1 ? 'badge' : 'badges'} earned</p>
+        <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-[#DDE5FA]">
+          <div className="h-full bg-[#0EA874]" style={{ width: `${(100 * held) / job.badges.length}%` }} />
+        </div>
+        <ul className="space-y-1.5">
+          {job.badges.map((id) => (
+            <li key={id} className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge badge={data.badges.find((b) => b.id === id)} state={job.states[id]} />{STATE[job.states[id]]}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {step === 'take' && job.open && (
+        <div className="space-y-3 rounded-xl bg-[#EBF1FF] p-3">
+          <h3 className="text-sm font-extrabold">{job.toTake.length === 1 ? 'One test left for this job' : `${job.toTake.length} tests left for this job`}</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            {job.toTake.map((id) => <li key={id}>{id === DISCUSSION ? 'Group discussion with another student' : testName(data.catalog, id)}</li>)}
+          </ol>
+          <Link to={testLink(job.toTake[0], job.id)} className={`${primary} inline-flex items-center`}>Start next test</Link>
+        </div>
+      )}
+      {step === 'checking' && job.open && <p className="text-sm font-bold">All tests are done. You can apply as soon as they are checked.</p>}
+      {step === 'applied' && <p className="font-bold text-[#0B7A55]">Applied</p>}
+      {step === 'apply' && <button type="button" disabled={busy} className={primary} onClick={onApply}>Apply</button>}
+    </article>
   );
 }

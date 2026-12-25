@@ -24,8 +24,6 @@ import { TRANSLATIONS } from './data/translations';
 import { Sidebar } from './components/Sidebar';
 import { TopWorkspaceBar } from './components/TopWorkspaceBar';
 import { ExploreFeed } from './components/ExploreFeed';
-import { EntryTestView } from './components/EntryTestView';
-import { FinalTestLabView } from './components/FinalTestLabView';
 import { LearningModulesView } from './components/LearningModulesView';
 const CompanyBlindBoardView = lazy(() =>
   import('./components/CompanyBlindBoardView').then((module) => ({
@@ -63,6 +61,14 @@ import {
   OfferDrawer,
   OpportunityDrawer,
 } from './components/DetailDrawers';
+
+// Menu entries that are pages of their own. The two old ids can still be in saved notifications.
+const PAGES = {
+  tests: '/student/tests',
+  jobs: '/student/jobs',
+  'entry-test': '/student/tests',
+  'final-lab': '/student/tests',
+};
 
 function loadStored(key, fallback) {
   try {
@@ -125,9 +131,6 @@ export default function App() {
   const [acceptedIds, setAcceptedIds] = useState(() =>
     loadStored('benchwork_v2_accepted_calls', [])
   );
-  const [recommendedSkills, setRecommendedSkills] = useState([
-    'Responsive Flexbox',
-  ]);
 
   const [selectedOpp, setSelectedOpp] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -220,6 +223,7 @@ export default function App() {
   };
 
   const handleSelectView = (view) => {
+    if (PAGES[view]) return navigate(PAGES[view]);
     setActiveView(view);
     if (view === 'explore') setActiveCategory('all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -261,11 +265,11 @@ export default function App() {
       {
         opportunityId,
         blindId: user.blindId,
-        status: opp?.entryTestEnabled ? 'Entry Test Pending' : 'Applied',
+        status: opp?.entryTestEnabled ? 'Test Pending' : 'Applied',
         appliedDate: today,
         nextStep: opp?.entryTestEnabled
-          ? 'Take 25-min blind Entry Test to unlock review'
-          : 'Entry test OFF — awaiting direct real task (80 scaled to 100)',
+          ? 'Take the skill test to unlock review'
+          : 'No test first — awaiting a real task',
         note: note.trim() || undefined,
       },
       ...prev,
@@ -304,7 +308,7 @@ export default function App() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
     );
-    setActiveView(item.targetView);
+    handleSelectView(item.targetView);
   };
 
   const handleSelectThread = (id) => {
@@ -343,27 +347,8 @@ export default function App() {
   const unreadMessages = threads.filter((t) => t.unread).length;
 
   const renderMainContent = () => {
-    if (activeView === 'entry-test') {
-      return (
-        <EntryTestView
-          lang={lang}
-          onToggleLang={() => setLang((l) => (l === 'en' ? 'hi' : 'en'))}
-          onGoLearning={() => handleSelectView('learning')}
-          onGoFinalLab={() => handleSelectView('final-lab')}
-          onCompleteTest={(summary) => {
-            if (summary.weakSkills.length > 0) {
-              setRecommendedSkills(summary.weakSkills);
-            }
-            showToast(`Entry Test scored: ${summary.rawScore}/25 (→ ${summary.converted20}/20)`);
-          }}
-        />
-      );
-    }
-    if (activeView === 'final-lab') {
-      return <FinalTestLabView lang={lang} onShowToast={showToast} />;
-    }
     if (activeView === 'learning') {
-      return <LearningModulesView recommendedSkills={recommendedSkills} lang={lang} />;
+      return <LearningModulesView lang={lang} />;
     }
     if (activeView === 'company-board') {
       return (
@@ -616,11 +601,11 @@ export default function App() {
               <strong className="text-[#1B2559] dark:text-white">HunarX · Proof Over Pedigree</strong> — FH-4 (GDG DIT × Incursion 2027 · The Painsparc Company)
             </p>
             <div className="flex flex-wrap items-center gap-5">
-              <button type="button" onClick={() => handleSelectView('entry-test')} className="hover:text-[#2554E8]">
-                Entry Test
+              <button type="button" onClick={() => handleSelectView('tests')} className="hover:text-[#2554E8]">
+                Tests
               </button>
-              <button type="button" onClick={() => handleSelectView('final-lab')} className="hover:text-[#2554E8]">
-                Final Lab
+              <button type="button" onClick={() => handleSelectView('jobs')} className="hover:text-[#2554E8]">
+                Jobs
               </button>
               <button type="button" onClick={() => handleSelectView('learning')} className="hover:text-[#2554E8]">
                 Learn Free

@@ -137,6 +137,307 @@ paths:
                     type: integer
                   seq:
                     type: integer
+  /api/peer/rooms:
+    post:
+      summary: Open a room that starts when a friend joins (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - pace
+              - consent
+              - lang
+              properties:
+                track:
+                  type: string
+                  enum:
+                  - web
+                  - data
+                pace:
+                  type: string
+                  enum:
+                  - full
+                  - quick
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/rooms/join:
+    post:
+      summary: Join or come back to a friend's room by its code (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - consent
+              - lang
+              properties:
+                code:
+                  type: string
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/next:
+    post:
+      summary: In a friends' room, go on early or end the test (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phase
+              properties:
+                phase:
+                  type: integer
+                end:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - moved
+                properties:
+                  moved:
+                    type: boolean
+  /api/peer/sessions/{id}/trace/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's mouse moves and highlights, gzipped JSON (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/sessions/{id}/board/{candidateCode}:
+    get:
+      summary: The shared board of a pair, to play again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - parts
+                properties:
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/results:
+    get:
+      summary: Every test of the signed-in student with its score
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - liveTests
+                - discussions
+                properties:
+                  liveTests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  discussions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/hiring/notifications:
+    get:
+      summary: New applications to the employer's jobs, by candidate code (employer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - unseen
+                - items
+                properties:
+                  unseen:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - jobId
+                      - jobTitle
+                      - candidateCode
+                      - at
+                      - seen
+                      properties:
+                        id:
+                          type: string
+                        jobId:
+                          type: string
+                        jobTitle:
+                          type: string
+                        candidateCode:
+                          type: string
+                        at:
+                          type: string
+                        seen:
+                          type: boolean
+  /api/hiring/notifications/seen:
+    post:
+      summary: Mark all applications as seen (employer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - unseen
+                properties:
+                  unseen:
+                    type: integer
+  /api/admin/students/{candidateCode}/analysis:
+    post:
+      summary: Score a student and write an AI analysis of the results (reviewer)
+      parameters:
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - score
+                - at
+                - aiReviewed
+                - summary
+                - strengths
+                - toPractise
+                - basedOn
+                properties:
+                  score:
+                    type: integer
+                    nullable: true
+                  at:
+                    type: string
+                  aiReviewed:
+                    type: boolean
+                  summary:
+                    type: string
+                  strengths:
+                    type: array
+                    items:
+                      type: string
+                  toPractise:
+                    type: array
+                    items:
+                      type: string
+                  basedOn:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
   /api/peer/video/{videoId}:
     get:
       summary: One piece of video (reviewer)
@@ -643,6 +944,7 @@ paths:
                           enum:
                           - skill
                           - count
+                          - discussion
                         skill:
                           type: string
                         level:

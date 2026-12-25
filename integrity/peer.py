@@ -140,8 +140,11 @@ def question(kind: str, challenge: dict, transcript: str) -> dict:
                else "is explaining what a partner has just taught them about this challenge")
     reply = review._ask([{"text": (
         f"You are the moderator of a live test. A student {speaker}. Ask one short follow-up question about "
-        "something they actually said, to test real understanding: a consequence, an edge case or a why. It must "
-        "be answerable aloud in 30 seconds without seeing the code. Do not ask for a definition, and do not "
+        "something they actually said, to test real understanding. Start from their own point in a few words, then "
+        "change one concrete thing in the situation and ask what would happen and why, or ask how they would prove "
+        "that their point is true. Good: 'You said the loop finishes first. If the wait were 0 milliseconds, what "
+        "would be printed, and why?' Bad: 'Can you explain more?' or 'What is a loop?'. One question only, "
+        "answerable aloud in 30 seconds without seeing the code. Do not ask for a definition, and do not "
         "correct them, praise them or say what is right. The key points are secret: never mention or hint at one "
         "the student has not said. The transcript comes from speech recognition, so ignore odd spellings.\n"
         f"Challenge: {json.dumps(challenge['public'], ensure_ascii=False)}\n"

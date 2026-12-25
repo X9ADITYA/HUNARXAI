@@ -46,10 +46,10 @@ export function DashboardView({
         </div>
         <button
           type="button"
-          onClick={() => onSelectView('entry-test')}
+          onClick={() => onSelectView('tests')}
           className="px-5 py-2.5 rounded-xl bg-[#F96432] hover:bg-[#EA5422] text-white text-sm font-extrabold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
         >
-          <span>Open Entry Test (25m)</span>
+          <span>Open tests</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

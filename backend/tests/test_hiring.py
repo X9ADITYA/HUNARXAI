@@ -112,7 +112,7 @@ def test_a_higher_level_covers_a_lower_one_and_tests_are_counted(world):
     assert mine(client, student, two)["canApply"] is True
     states = client.get("/api/hiring/badges", headers=student).json()["states"]
     assert states == {"python-1": "not_passed", "python-2": "not_passed", "sql-1": "passed", "sql-2": "passed",
-                      "tests-2": "passed", "tests-3": "not_passed", "tests-4": "not_passed"}
+                      "tests-2": "passed", "tests-3": "not_passed", "tests-4": "not_passed", "discussion": "not_passed"}
     client.post(f"/api/hiring/jobs/{job}/apply", headers=student)
     card = client.get(f"/api/hiring/jobs/{job}/applicants", headers=employer).json()[0]
     assert card["badges"] == ["sql-2", "tests-2"]
@@ -172,3 +172,41 @@ def test_shortlist_then_contact_and_resume_only_after_accepting(world):
 
     assert client.delete("/api/hiring/profile/resume", headers=student).json()["hasResume"] is False
     assert client.get(resume, headers=employer).status_code == 404
+
+
+def test_the_employer_is_told_about_a_new_application(world):
+    client, _, student, employer, reviewer, job = world
+    take_test(client, student)
+    assert client.get("/api/hiring/notifications", headers=employer).json() == {"unseen": 0, "items": []}
+    client.post(f"/api/hiring/jobs/{job}/apply", headers=student)
+    news = client.get("/api/hiring/notifications", headers=employer).json()
+    assert news["unseen"] == 1 and news["items"][0]["candidateCode"] == "C-7K2M" and "name" not in str(news["items"][0]).lower()
+    client.post("/api/hiring/notifications/seen", headers=employer)
+    assert client.get("/api/hiring/notifications", headers=employer).json()["unseen"] == 0
+    assert client.get("/api/hiring/notifications", headers=student).status_code == 403
+
+
+def test_a_job_lists_the_tests_still_to_take(world):
+    client, _, student, employer, _, _ = world
+
+    def post(badges):
+        return client.post("/api/hiring/jobs", headers=employer, json={
+            "title": "Helper", "company": "Made-up Co", "badges": badges}).json()["id"]
+
+    levels, count, talk = post(["sql-1", "sql-2"]), post(["tests-2"]), post(["sql-1", "discussion"])
+    assert mine(client, student, levels)["toTake"] == ["sql-2"]  # level 2 covers level 1
+    assert mine(client, student, count)["toTake"] == ["python-1", "sql-1"]
+    assert mine(client, student, talk)["toTake"] == ["sql-1", "discussion"]
+    take_test(client, student, "sql-2")
+    assert mine(client, student, levels)["canApply"] is True
+    assert mine(client, student, count)["toTake"] == ["python-1"]
+    assert mine(client, student, talk)["toTake"] == ["discussion"]
+
+
+def test_a_student_sees_own_scores(world):
+    client, _, student, employer, _, _ = world
+    take_test(client, student)
+    test = client.get("/api/results", headers=student).json()["liveTests"][0]
+    assert (test["score"], test["state"], test["done"], len(test["results"])) == (100, "passed", 4, 4)
+    assert "flags" not in test
+    assert client.get("/api/results", headers=employer).status_code == 403

@@ -193,6 +193,54 @@ paths:
                     items:
                       type: object
                       additionalProperties: true
+  /integrity/student/analysis:
+    post:
+      summary: What one student's results show, in words
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tests
+              - discussions
+              properties:
+                tests:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                discussions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - summary
+                - strengths
+                - toPractise
+                - aiReviewed
+                properties:
+                  summary:
+                    type: string
+                  strengths:
+                    type: array
+                    items:
+                      type: string
+                  toPractise:
+                    type: array
+                    items:
+                      type: string
+                  aiReviewed:
+                    type: boolean
   /integrity/live/hear:
     post:
       requestBody:
