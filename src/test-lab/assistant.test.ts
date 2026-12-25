@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { givesAway, pcmToFloat, toBase64 } from './assistant';
+import { givesAway, pcmToFloat, spokenLang, toBase64 } from './assistant';
 
 describe('voice audio conversion', () => {
   it('turns 16-bit little-endian audio into samples', () => {
@@ -27,4 +27,14 @@ describe('answers that give the test away', () => {
   it('allows words the instruction already uses', () => {
     expect(givesAway('You need to show the COUNT of rows.', 'Show the count of rows.')).toBe(false);
   });
+});
+
+describe('the language the student spoke', () => {
+  it.each([
+    ['क्या करना है?', 'hi'],
+    ['1 minute mein samjha nahi kya karna tha?', 'hi'],
+    ['argument matlab kya hota hai?', 'hi'],
+    ['What does argument mean?', 'en'],
+    ['Where is the function argument?', 'en'],
+  ])('%s', (text, lang) => expect(spokenLang(text)).toBe(lang));
 });

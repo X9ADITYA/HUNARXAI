@@ -58,6 +58,13 @@ const GIVEAWAYS = [
   /कोष्ठक|ब्रैकेट|पहली लाइन|दूसरी लाइन|तीसरी लाइन|आखिरी लाइन|नाम के (पास|बाद|साथ|आगे)/,
 ];
 
+const HINGLISH = /\b(kya|kahan|kaha|kaise|hai|hain|nahi|nahin|mujhe|matlab|karna|kar|batao|samjha|samajh|yeh|woh|wo|aur|mein|haan|ka|ki|ko|par)\b/gi;
+
+/** Hindi in either script. One stray word is not enough when it is written in English letters. */
+export function spokenLang(text: string): Lang {
+  return /[\u0900-\u097f]/.test(text) || (text.match(HINGLISH)?.length ?? 0) >= 2 ? 'hi' : 'en';
+}
+
 /** True if an answer gives something away that the instruction itself does not say. */
 export function givesAway(answer: string, instruction: string): boolean {
   return GIVEAWAYS.some((pattern) => {
@@ -68,7 +75,6 @@ export function givesAway(answer: string, instruction: string): boolean {
 
 export async function connectAssistant(
   stream: MediaStream,
-  lang: Lang,
   getToken: () => Promise<{ token: string; model: string }>,
   events: AssistantEvents,
 ): Promise<Assistant> {
@@ -143,7 +149,7 @@ export async function connectAssistant(
         if (calls) {
           for (const call of calls) {
             const response =
-              call.name === 'get_current_instruction' ? { ...events.context(), pageLanguage: lang } : { ok: true };
+              call.name === 'get_current_instruction' ? events.context() : { ok: true };
             session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
             if (call.name === 'get_current_instruction') awaitingAnswer = true;
             if (call.name === 'ignore_speech') events.onQuiet();
