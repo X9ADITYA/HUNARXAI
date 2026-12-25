@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectAssistant } from './assistant';
+import { refusal as REFUSAL } from './checks.json';
 import { MAX_REPEATS, words } from './steps';
-import { speak, stopSpeaking } from './voice';
+import { ActionDemo, demoFor, StepDots, StepMoment, TimerBall } from './StepVisuals';
+import Subtitles from './Subtitles';
+import { preload, speak, stopSpeaking } from './voice';
 
 const HOLD_MS = 600;
-const PAUSE_MS = 2000;
+const RESULT_MS = 1500; // how long "Done" stays
+const NEXT_MS = 1400; // then the number of the next step
 const MAX_QUESTIONS = 8;
 // The timer never stays paused longer than this: waiting for an answer, then during one.
 const WAIT_MS = 8000;
@@ -16,10 +20,6 @@ const FRESH_SECONDS = 10;
 const SOUND_MS = 2500;
 const MAX_SOUND_MS = 10000;
 const MAX_RECONNECTS = 3;
-const REFUSAL = {
-  en: 'I can’t tell you that, finding it is part of the test. I can explain what the question means.',
-  hi: 'यह मैं नहीं बता सकती, इसे ढूँढना टेस्ट का हिस्सा है। मैं सवाल का मतलब समझा सकती हूँ।',
-};
 
 /** Every word and line can be pointed at; only the server knows which one counts. */
 function CodeView({ code }) {
@@ -36,7 +36,9 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const steps = api.steps;
   const [index, setIndex] = useState(0);
   const [asked, setAsked] = useState(0); // repeats used on this step
-  const [phase, setPhase] = useState('speaking'); // speaking | open | done | missed
+  const [phase, setPhase] = useState('next'); // next | speaking | open | done | missed
+  const [results, setResults] = useState(() => steps.map(() => null));
+  const [noAudio, setNoAudio] = useState(false); // the one case where the question is written out
   const [left, setLeft] = useState(0);
   const [code, setCode] = useState(api.code);
   const [problem, setProblem] = useState('');
@@ -54,14 +56,14 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const [voice, setVoice] = useState(stream ? 'connecting' : 'off');
   const [paused, setPaused] = useState(false);
   const [questions, setQuestions] = useState(0);
-  const [chat, setChat] = useState([]); // finished lines: { who, text }
-  const [now, setNow] = useState({ student: '', assistant: '' }); // lines still being spoken
+  const [line, setLine] = useState(null); // the subtitle: { id, who, text, timed }
+  const lineDone = useRef(true); // the next words start a new subtitle
   const [talk, setTalk] = useState(''); // '' | hearing | answering
-  const chatEnd = useRef(null);
   const reconnects = useRef(0);
   const assistant = useRef(null);
   const pausedAt = useRef(0);
   const answering = useRef(false);
+  const refusing = useRef(false); // the recorded refusal is playing
   const answered = useRef(false); // got an answer since the timer last ran
   const soundSince = useRef(0);
   const resumeTimer = useRef(null);
@@ -131,6 +133,12 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     setPhase('speaking');
   };
 
+  const subtitle = (who, text, timed) => {
+    const fresh = lineDone.current;
+    lineDone.current = false;
+    setLine((old) => ({ id: !old || fresh || old.who !== who ? performance.now() : old.id, who, text, timed }));
+  };
+
   // Read through a ref, so the voice session always sees the current step.
   handlers.current = {
     onSound: () => {
@@ -144,7 +152,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       }
     },
     onHeard: (text) => {
-      setNow((lines) => ({ ...lines, student: text }));
+      subtitle('student', text, true);
       soundSince.current = 0;
       if (!answering.current) pause(WAIT_MS);
     },
@@ -158,22 +166,33 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       pause(ANSWER_MS);
     },
     onQuiet: () => {
+      if (refusing.current) return;
       const wasAnswering = answering.current;
       answering.current = false;
       setTalk('');
+      // The answer has been heard to its end; a timed line removes itself.
+      setLine((old) => (old && !old.timed ? null : old));
       if (wasAnswering) pause(FOLLOW_UP_MS);
       else resume();
     },
-    onSaying: (text) => setNow((lines) => ({ ...lines, assistant: text })),
+    onSaying: (text) => subtitle('assistant', text, false),
     onBlocked: (text) => {
       log.add('answer_blocked', { step: step.id, text });
-      setNow((lines) => ({ ...lines, assistant: '' }));
-      setChat((lines) => [...lines, { who: 'assistant', text: REFUSAL[lang] }]);
+      lineDone.current = true;
+      subtitle('assistant', REFUSAL[lang], true);
+      lineDone.current = true;
+      // Said aloud in the same voice, with the timer still paused.
+      refusing.current = true;
+      setTalk('answering');
+      pause(ANSWER_MS);
+      speak(REFUSAL[lang], lang).then(() => {
+        refusing.current = false;
+        handlers.current.onQuiet();
+      });
     },
     onTranscript: (who, text) => {
       log.add('voice', { step: step.id, who, text });
-      setNow((lines) => ({ ...lines, [who]: '' }));
-      setChat((lines) => [...lines, { who, text }]);
+      lineDone.current = true;
     },
     // Never the code: the helper cannot give away what it does not know.
     context: () => ({ instruction: step.prompt[lang], secondsPerStep: step.seconds }),
@@ -221,8 +240,6 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     assistant.current = null;
   }, []);
 
-  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'nearest' }); }, [chat, now, talk]);
-
   // A slow network must not hold up the test for long.
   useEffect(() => {
     if (!connecting) return undefined;
@@ -240,15 +257,20 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     assistant.current?.setListening(phase === 'open' && questions < MAX_QUESTIONS);
     if (phase !== 'open') {
       assistant.current?.stopTalking();
+      if (refusing.current) stopSpeaking();
+      setLine(null);
+      lineDone.current = true;
       resume();
     }
   }, [phase, voice, questions]);
 
   // Say the instruction, then open the answer window.
   useEffect(() => {
-    if (phase !== 'speaking' || !ready) return undefined;
+    if (phase !== 'speaking') return undefined;
     let active = true;
     log.add('step_spoken', { step: step.id });
+    setNoAudio(false);
+    preload(step.prompt[lang], lang).then((url) => active && !url && setNoAudio(true));
     speak(step.prompt[lang], lang)
       .then(() => active && api.open(step.id))
       .then(() => {
@@ -267,7 +289,7 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
         setPhase('missed');
       });
     return () => { active = false; stopSpeaking(); };
-  }, [phase, index, asked, ready]);
+  }, [phase, index, asked]);
 
   useEffect(() => {
     if (phase !== 'open') return undefined;
@@ -298,9 +320,16 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
     return () => clearTimeout(timer);
   }, [code, phase]);
 
+  // One step never jumps into the next: first the result, then the next number, then the voice.
   useEffect(() => {
+    if (phase === 'next') {
+      if (!ready) return undefined;
+      const timer = setTimeout(() => setPhase('speaking'), NEXT_MS);
+      return () => clearTimeout(timer);
+    }
     if (phase !== 'done' && phase !== 'missed') return undefined;
     clearTimeout(hold.current);
+    setResults((all) => all.map((result, i) => (i === index ? phase : result)));
     const timer = setTimeout(() => {
       if (index + 1 === steps.length) return onDone();
       // A missed or half-typed edit must not spoil the next step.
@@ -308,10 +337,10 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
       setCode(goodCode.current);
       setIndex(index + 1);
       setAsked(0);
-      setPhase('speaking');
-    }, PAUSE_MS);
+      setPhase('next');
+    }, RESULT_MS);
     return () => clearTimeout(timer);
-  }, [phase]);
+  }, [phase, ready]);
 
   const pointAt = (pos) => {
     if (pos === hovered.current) return;
@@ -334,75 +363,63 @@ export default function Walkthrough({ lang, api, log, stream, onDone }) {
   const editing = step.kind === 'edit';
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-    <div className="min-w-0 space-y-4" onPointerMove={track}>
-      <div className="flex items-center justify-between text-sm font-bold">
-        <span>Step {index + 1} of {steps.length}</span>
-        <span role="timer" className="text-2xl tabular-nums">{phase === 'open' ? `${paused ? '⏸ ' : ''}${left}s` : '—'}</span>
+    <div className="space-y-4" onPointerMove={track}>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+        <StepDots index={index} results={results} />
+        <TimerBall phase={phase} left={left} total={step.seconds} paused={paused} talk={talk} />
+        <div className="text-right">
+          <button type="button" onClick={repeat} disabled={phase !== 'open' || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
+            Hear it again ({MAX_REPEATS - asked})
+          </button>
+        </div>
       </div>
-      <p className="text-xl font-extrabold" aria-live="polite">{step.prompt[lang]}</p>
-      {editing ? (
-        <textarea
-          value={code}
-          spellCheck={false}
-          autoFocus
-          aria-label="Code editor"
-          readOnly={phase === 'done' || phase === 'missed'}
-          onChange={(e) => {
-            codeRef.current = e.target.value;
-            setCode(e.target.value);
-          }}
-          onPaste={(e) => {
-            e.preventDefault();
-            log.add('paste_blocked', { length: e.clipboardData.getData('text').length });
-          }}
-          className="h-64 w-full rounded-2xl bg-[#0D1429] p-4 font-mono text-base leading-8 text-[#E8EDFF]"
-        />
-      ) : (
-        <pre
-          onPointerOver={(e) => pointAt(e.target.closest('[data-pos]')?.dataset.pos ?? null)}
-          onPointerLeave={() => pointAt(null)}
-          className="overflow-x-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
-          <CodeView code={api.code} />
-        </pre>
-      )}
-      {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={repeat} disabled={phase !== 'open' || asked >= MAX_REPEATS} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40">
-          Repeat ({MAX_REPEATS - asked} left)
-        </button>
-        <span className="text-sm opacity-70">
-          {connecting && (voice === 'again' ? 'Voice help dropped. Reconnecting…' : 'Connecting voice help…')}
-          {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
-          {!usingAssistant && !connecting && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
-        </span>
-        {phase === 'done' && <span className="font-bold text-[#0EA874]">Done</span>}
-        {phase === 'missed' && <span className="font-bold text-[#D94618]">Time is up</span>}
-      </div>
-    </div>
-    <aside aria-label="Conversation" className="flex h-80 flex-col rounded-2xl border border-current/15 p-4 text-sm lg:h-[30rem]">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-extrabold">Conversation</h2>
-        <span role="status" className="font-bold text-[#2554E8]">
-          {talk === 'hearing' && 'Hearing you…'}
-          {talk === 'answering' && 'Answering…'}
-          {!talk && usingAssistant && phase === 'open' && 'Listening'}
-          {!talk && usingAssistant && phase === 'speaking' && 'Reading the question'}
-        </span>
-      </div>
-      <div className="flex-1 space-y-3 overflow-y-auto">
-        {!chat.length && !now.student && !now.assistant && (
-          <p className="opacity-70">What you say, and the answer, appear here. Speak in Hindi or English.</p>
+      <div className="relative overflow-hidden rounded-2xl">
+        {editing ? (
+          <textarea
+            value={code}
+            spellCheck={false}
+            autoFocus
+            aria-label="Code editor"
+            readOnly={phase !== 'open' && phase !== 'speaking'}
+            onChange={(e) => {
+              codeRef.current = e.target.value;
+              setCode(e.target.value);
+            }}
+            onPaste={(e) => {
+              e.preventDefault();
+              log.add('paste_blocked', { length: e.clipboardData.getData('text').length });
+            }}
+            className="block h-64 w-full rounded-2xl bg-[#0D1429] p-4 font-mono text-base leading-8 text-[#E8EDFF]"
+          />
+        ) : (
+          <pre
+            onPointerOver={(e) => pointAt(e.target.closest('[data-pos]')?.dataset.pos ?? null)}
+            onPointerLeave={() => pointAt(null)}
+            className="h-64 overflow-auto rounded-2xl bg-[#0D1429] p-4 font-mono text-base text-[#E8EDFF] select-none">
+            <CodeView code={api.code} />
+          </pre>
         )}
-        {[...chat, ...['student', 'assistant'].filter((who) => now[who]).map((who) => ({ who, text: now[who] }))].map((line, i) => (
-          <p key={i}>
-            <span className="block text-xs font-bold opacity-70">{line.who === 'student' ? 'You' : 'Helper'}</span>
-            {line.text}
-          </p>
-        ))}
-        <div ref={chatEnd} />
+        <StepMoment phase={phase} index={index} total={steps.length} lang={lang} />
       </div>
-    </aside>
+      <Subtitles
+        line={line}
+        share={line && !line.timed ? () => assistant.current?.spokenShare() ?? 1 : null}
+        hearing={talk === 'hearing'}
+        onEnd={() => setLine(null)}
+      />
+      {noAudio && <p role="alert" className="text-lg font-bold">{step.prompt[lang]}</p>}
+      {problem && <p role="alert" className="text-sm font-bold text-[#D94618]">{problem}</p>}
+      {(phase === 'speaking' || phase === 'open') && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <ActionDemo key={index} kind={demoFor(step)} lang={lang} />
+          {step.cue && <span className="cue">{step.cue}</span>}
+        </div>
+      )}
+      <p className="text-center text-sm opacity-70">
+        {connecting && (voice === 'again' ? 'Voice help dropped. Reconnecting…' : 'Connecting voice help…')}
+        {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
+        {!usingAssistant && !connecting && `${voice === 'on' ? 'No questions left.' : 'Voice help is off.'} Use the button to hear it again.`}
+      </p>
     </div>
   );
 }

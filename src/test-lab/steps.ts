@@ -2,7 +2,7 @@
 
 export type Lang = 'en' | 'hi';
 export type Text = Record<Lang, string>;
-export type Step = { id: string; kind: 'point' | 'edit'; seconds: number; prompt: Text };
+export type Step = { id: string; kind: 'point' | 'edit'; seconds: number; prompt: Text; cue?: string };
 
 export const MAX_REPEATS = 3;
 

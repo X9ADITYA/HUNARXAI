@@ -15,6 +15,7 @@ describe('answers that give the test away', () => {
     'It is near the function name.',
     'Arguments are in the brackets.',
     'Look at line 3.',
+    "Move your cursor onto one of the values inside the function's brackets.",
     'आर्गुमेंट फंक्शन के नाम के साथ कोष्ठक में दिए गए नाम होते हैं।',
   ])('blocks: %s', (answer) => expect(givesAway(answer, point)).toBe(true));
   it.each([
