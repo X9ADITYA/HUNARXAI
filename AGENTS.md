@@ -382,7 +382,7 @@ Note: the frontend is at the repository root, not in `/frontend`.
 
 Full design: `contracts/peer-teaching.md`. Read it before touching any of this. Routes are in `contracts/openapi.yaml` and `contracts/internal.yaml`.
 
-What it is: students in groups of four teach each other live on our own page. Round 1: student 1 teaches frontend to student 2 and learns backend from them, then each explains to the AI what they learned. Round 2: pairs swap and each teaches what they just learned to someone new. Two students left over play one round. An AI moderator asks a follow-up question about what was actually said, then marks the key points explained, with quotes. Sessions run every Sunday at 11:00, 16:00 and 19:00 IST; a reviewer can add more. A full session is about 22 minutes, a quick one 7.
+What it is: students in groups of four teach each other live on our own page. Round 1: student 1 teaches frontend to student 2 and learns backend from them, then each explains to the AI what they learned. Round 2: pairs swap and each teaches what they just learned to someone new. Two students left over play one round. An AI moderator asks a follow-up question about what was actually said, then marks the key points explained, with quotes. Sessions run every Sunday at 11:00, 16:00 and 19:00 IST; a reviewer can add more. A full session is about 46 minutes for four students and 23 for two, a quick one 7.
 
 Decisions already made:
 

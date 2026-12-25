@@ -28,10 +28,10 @@ In "first"/"second", the word means the position in the pair.
 | kind | teacher | full (s) | quick (s) | What happens |
 |---|---|---|---|---|
 | `prepare` | null | 60 | 15 | Each reads the challenge they will teach. Not recorded |
-| `teach` | first | 150 | 40 | Teacher explains the challenge |
-| `doubts` | first | 90 | 30 | Partner asks doubts; the AI moderator's question to the teacher is shown |
-| `teach` | second | 150 | 40 | |
-| `doubts` | second | 90 | 30 | |
+| `teach` | first | 300 | 40 | Teacher explains the challenge |
+| `doubts` | first | 300 | 30 | Partner asks doubts; the AI moderator's question to the teacher is shown |
+| `teach` | second | 300 | 40 | |
+| `doubts` | second | 300 | 30 | |
 | `explain` | null | 75 | 30 | Call muted. Each explains the partner's topic to the AI |
 | `answer` | null | 45 | 25 | Each answers the AI's follow-up question |
 
