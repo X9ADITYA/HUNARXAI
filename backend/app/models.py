@@ -294,3 +294,20 @@ class RunThrottle(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
     last_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+
+class LoginThrottle(Base):
+    __tablename__ = "login_throttles"
+    __table_args__ = {"schema": "app"}
+
+    client_key: Mapped[str] = mapped_column(String, primary_key=True)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    __table_args__ = {"schema": "app"}
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
