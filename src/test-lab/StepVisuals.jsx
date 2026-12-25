@@ -12,11 +12,11 @@ const DEMOS = {
 export const demoFor = (step) => DEMOS[step.id] ?? (step.kind === 'point' ? 'line' : 'change');
 
 const CAPTIONS = {
-  word: { en: 'Move to the word and hold', hi: 'शब्द पर ले जाकर रोकिए' },
-  line: { en: 'Move to the line and hold', hi: 'लाइन पर ले जाकर रोकिए' },
+  word: { en: 'Move to the word and hold', hi: 'वर्ड पर ले जाकर होल्ड कीजिए' },
+  line: { en: 'Move to the line and hold', hi: 'लाइन पर ले जाकर होल्ड कीजिए' },
   change: { en: 'Click and type', hi: 'क्लिक करके टाइप कीजिए' },
   rename: { en: 'Click and type, in every place', hi: 'हर जगह क्लिक करके टाइप कीजिए' },
-  remove: { en: 'Click and delete', hi: 'क्लिक करके मिटाइए' },
+  remove: { en: 'Click and delete', hi: 'क्लिक करके डिलीट कीजिए' },
 };
 
 const RING = 2 * Math.PI * 52;
@@ -115,7 +115,7 @@ export function StepMoment({ phase, index, total, lang }) {
         <circle cx="40" cy="40" r="34" />
         <path d={done ? 'M25 41 L36 52 L56 30' : 'M40 22 L40 42 L53 50'} />
       </svg>
-      <span className="moment-text">{done ? (lang === 'hi' ? 'हो गया!' : 'Done!') : (lang === 'hi' ? 'समय समाप्त' : 'Time is up')}</span>
+      <span className="moment-text">{done ? (lang === 'hi' ? 'हो गया!' : 'Done!') : (lang === 'hi' ? 'टाइम ख़त्म' : 'Time is up')}</span>
     </div>
   );
 }

@@ -1,5 +1,14 @@
 /* The live test: timer ball, step moments, action demos and subtitles. */
-.timer-ball { position: relative; width: 7.5rem; height: 7.5rem; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 28%, #6d92ff, #2554e8 55%, #1537a8); box-shadow: 0 10px 30px rgb(37 84 232 / .4); transition: background .3s, box-shadow .3s; }
+/* Everything fits one screen: the code takes the height that is left, and nothing below it is ever scrolled to. */
+.live-test { display: flex; flex-direction: column; gap: clamp(.35rem, 1.4vh, 1rem); height: 100vh; height: 100dvh; padding: clamp(.6rem, 2vh, 1.5rem) 0; }
+.live-test > * { flex: none; }
+.code-box { position: relative; flex: 0 1 24rem !important; min-height: 6rem; overflow: hidden; border-radius: 1rem; }
+.code { display: block; width: 100%; height: 100%; overflow: auto; resize: none; border-radius: 1rem; background: #0d1429; color: #e8edff; padding: clamp(.5rem, 1.8vh, 1rem) 1.25rem; font-family: var(--font-mono); font-size: clamp(.9rem, 2.4vh, 1.15rem); line-height: clamp(1.4rem, 4.6vh, 2.4rem); }
+.self-view { height: clamp(3rem, 10vh, 5rem); transform: scaleX(-1); border-radius: .5rem; background: #000; }
+.action-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; min-height: clamp(6rem, 21vh, 9rem); }
+.action-row > :first-child { justify-self: start; }
+.action-row > :last-child { justify-self: end; }
+.timer-ball { position: relative; --ball: clamp(4.75rem, 15vh, 7.5rem); width: var(--ball); height: var(--ball); border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 28%, #6d92ff, #2554e8 55%, #1537a8); box-shadow: 0 10px 30px rgb(37 84 232 / .4); transition: background .3s, box-shadow .3s; }
 .timer-ball.is-open:not(.is-paused) { animation: ball-in .45s cubic-bezier(.3, 1.6, .5, 1); }
 .timer-ball.is-urgent { background: radial-gradient(circle at 32% 28%, #ff9a6b, #d94618 55%, #a5300b); box-shadow: 0 0 0 10px rgb(217 70 24 / .2), 0 10px 34px rgb(217 70 24 / .5); }
 .timer-ball.is-urgent .timer-face { animation: beat 1s ease-in-out infinite; }
@@ -9,8 +18,8 @@
 .timer-track { stroke: rgb(255 255 255 / .22); }
 .timer-ring { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset .9s linear; }
 .timer-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.timer-face b { font-family: var(--font-display); font-size: 3.25rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
-.timer-face small { font-size: .8rem; font-weight: 700; margin-top: .15rem; }
+.timer-face b { font-family: var(--font-display); font-size: calc(var(--ball) * .43); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.timer-face small { font-size: calc(var(--ball) * .11); font-weight: 700; margin-top: .15rem; }
 .timer-number { animation: tick .25s ease-out; }
 @keyframes ball-in { from { transform: scale(.6); } }
 @keyframes beat { 50% { transform: scale(1.12); } }
@@ -30,16 +39,16 @@
 .moment.is-done { background: rgb(11 138 95 / .96); }
 .moment.is-missed { background: rgb(176 53 14 / .96); }
 .moment.is-next { background: #2554e8; animation: slide-in .4s cubic-bezier(.2, .8, .2, 1); }
-.moment svg { width: 5rem; }
+.moment svg { width: clamp(3rem, 11vh, 5rem); }
 .moment circle, .moment path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 220; animation: draw .6s ease-out backwards; }
 .moment path { animation-delay: .3s; }
 .moment-text { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; }
-.moment-count { font-family: var(--font-display); font-size: 5rem; line-height: 1; font-weight: 800; animation: ball-in .5s cubic-bezier(.3, 1.6, .5, 1); }
+.moment-count { font-family: var(--font-display); font-size: clamp(3rem, 11vh, 5rem); line-height: 1; font-weight: 800; animation: ball-in .5s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes moment-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(18%); } }
 @keyframes draw { from { stroke-dashoffset: 220; } to { stroke-dashoffset: 0; } }
 
-.subtitles { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; color: #2554e8; }
+.subtitles { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; color: #2554e8; }
 .subtitles p { border-radius: .6rem; padding: .35rem .9rem; background: #0d1429; color: #fff; font-size: 1.25rem; font-weight: 700; text-align: center; }
 .subtitles .from-student { background: #2554e8; }
 .subtitles span { animation: word-in .18s ease-out; }
@@ -55,7 +64,7 @@
 .level i { width: 6px; height: 100%; border-radius: 3px; background: #d94618; transition: transform .1s; }
 
 /* Every demo is one 4-second loop: the mouse arrives by 35%, acts, and rests. */
-.demo { width: 16rem; flex: none; }
+.demo { width: clamp(11rem, 36vh, 16rem); flex: none; }
 .demo-card { fill: #0d1429; }
 .bar { fill: #46527a; }
 .demo-row { fill: #2554e8; opacity: 0; }
