@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { connectAssistant } from './assistant';
 import { asksToRepeat, MAX_REPEATS, SHOWN_CODE } from './steps';
 import { canListen, listen, speak, stopSpeaking } from './voice';
 
 const HOLD_MS = 600;
 const PAUSE_MS = 2000;
+const MAX_QUESTIONS = 3;
+// The timer never stays paused longer than this: waiting for an answer, then during one.
+const WAIT_MS = 8000;
+const ANSWER_MS = 30000;
 
 /** Splits a line so that the arguments in the first line can be pointed at. */
 function CodeView({ hover }) {
@@ -23,7 +28,7 @@ function CodeView({ hover }) {
   });
 }
 
-export default function Walkthrough({ lang, steps, log, onDone }) {
+export default function Walkthrough({ lang, steps, log, stream, onDone }) {
   const [index, setIndex] = useState(0);
   const [asked, setAsked] = useState(0); // repeats used on this step
   const [phase, setPhase] = useState('speaking'); // speaking | open | done | missed
@@ -36,10 +41,42 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
   const hovered = useRef(null); // what the pointer is on, even before the window opens
   const step = steps[index];
 
+  // Voice help: connecting | on | off (off falls back to the browser's own recognition).
+  const [voice, setVoice] = useState(stream ? 'connecting' : 'off');
+  const [paused, setPaused] = useState(false);
+  const [questions, setQuestions] = useState(0);
+  const assistant = useRef(null);
+  const pausedAt = useRef(0);
+  const answering = useRef(false);
+  const resumeTimer = useRef(null);
+  const handlers = useRef({});
+  const usingAssistant = voice === 'on' && questions < MAX_QUESTIONS;
+
+  const elapsed = () => ((pausedAt.current || performance.now()) - openedAt.current) / 1000;
+
+  const resume = () => {
+    clearTimeout(resumeTimer.current);
+    answering.current = false;
+    if (!pausedAt.current) return;
+    openedAt.current += performance.now() - pausedAt.current;
+    pausedAt.current = 0;
+    setPaused(false);
+  };
+
+  const pause = (limit) => {
+    if (phase !== 'open') return;
+    if (!pausedAt.current) {
+      pausedAt.current = performance.now();
+      setPaused(true);
+    }
+    clearTimeout(resumeTimer.current);
+    resumeTimer.current = setTimeout(resume, limit);
+  };
+
   const finish = (passed) => {
     setPhase((now) => {
       if (now !== 'open') return now;
-      const seconds = Math.round((performance.now() - openedAt.current) / 100) / 10;
+      const seconds = Math.round(elapsed() * 10) / 10;
       results.current[index] = { id: step.id, prompt: step.prompt[lang], passed, seconds, repeats: asked };
       log.add(passed ? 'step_done' : 'step_missed', { step: step.id, seconds, code });
       return passed ? 'done' : 'missed';
@@ -53,6 +90,63 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
     setPhase('speaking');
   };
 
+  // Read through a ref, so the voice session always sees the current step.
+  handlers.current = {
+    onHeard: () => {
+      if (!answering.current) pause(WAIT_MS);
+    },
+    onAnswering: () => {
+      if (answering.current || phase !== 'open') return;
+      answering.current = true;
+      setQuestions((n) => n + 1);
+      log.add('question_answered', { step: step.id });
+      pause(ANSWER_MS);
+    },
+    onQuiet: resume,
+    onRepeat: () => {
+      resume();
+      repeat();
+    },
+    onTranscript: (who, text) => log.add('voice', { step: step.id, who, text }),
+    context: () => ({ instruction: step.prompt[lang], code, secondsPerStep: step.seconds }),
+    onClosed: () => {
+      resume();
+      setVoice('off');
+    },
+  };
+
+  useEffect(() => {
+    if (!stream) return undefined;
+    let active = true;
+    const names = ['onHeard', 'onAnswering', 'onQuiet', 'onRepeat', 'onTranscript', 'context', 'onClosed'];
+    const events = Object.fromEntries(names.map((name) => [name, (...args) => handlers.current[name](...args)]));
+    connectAssistant(stream, lang, events)
+      .then((connected) => {
+        if (!active) return connected.close();
+        assistant.current = connected;
+        setVoice('on');
+      })
+      .catch((error) => {
+        console.error('Voice help is off:', error.message);
+        if (active) setVoice('off');
+      });
+    return () => {
+      active = false;
+      clearTimeout(resumeTimer.current);
+      assistant.current?.close();
+      assistant.current = null;
+    };
+  }, []);
+
+  // The microphone reaches the assistant only while the answer window is open.
+  useEffect(() => {
+    assistant.current?.setListening(phase === 'open' && questions < MAX_QUESTIONS);
+    if (phase !== 'open') {
+      assistant.current?.stopTalking();
+      resume();
+    }
+  }, [phase, voice, questions]);
+
   // Say the instruction, then open the answer window.
   useEffect(() => {
     if (phase !== 'speaking') return undefined;
@@ -61,6 +155,7 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
     speak(step.prompt[lang], lang).then(() => {
       if (!active) return;
       openedAt.current = performance.now();
+      pausedAt.current = 0;
       setLeft(step.seconds);
       setPhase('open');
     });
@@ -70,7 +165,8 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
   useEffect(() => {
     if (phase !== 'open') return undefined;
     const timer = setInterval(() => {
-      const remaining = step.seconds - (performance.now() - openedAt.current) / 1000;
+      if (pausedAt.current) return;
+      const remaining = step.seconds - elapsed();
       setLeft(Math.max(0, Math.ceil(remaining)));
       if (remaining <= 0) finish(false);
     }, 200);
@@ -78,7 +174,8 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
   }, [phase, index, asked]);
 
   useEffect(() => {
-    if (phase !== 'open') return undefined;
+    // With voice help on, it handles "please repeat" itself.
+    if (phase !== 'open' || usingAssistant || voice === 'connecting') return undefined;
     let heard = false;
     return listen(lang, (text) => {
       if (!heard && asksToRepeat(text)) {
@@ -86,7 +183,7 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
         repeat();
       }
     });
-  }, [phase, index, asked]);
+  }, [phase, index, asked, usingAssistant, voice]);
 
   // The pointer may already be resting on the target when the window opens.
   useEffect(() => {
@@ -142,7 +239,7 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
     <div className="space-y-4" onPointerMove={track}>
       <div className="flex items-center justify-between text-sm font-bold">
         <span>Step {index + 1} of {steps.length}</span>
-        <span role="timer" className="text-2xl tabular-nums">{phase === 'open' ? `${left}s` : '—'}</span>
+        <span role="timer" className="text-2xl tabular-nums">{phase === 'open' ? `${paused ? '⏸ ' : ''}${left}s` : '—'}</span>
       </div>
       <p className="text-xl font-extrabold" aria-live="polite">{step.prompt[lang]}</p>
       {editing ? (
@@ -169,7 +266,11 @@ export default function Walkthrough({ lang, steps, log, onDone }) {
           Repeat ({MAX_REPEATS - asked} left)
         </button>
         <span className="text-sm opacity-70">
-          {canListen() ? 'Or say “please repeat” while the timer runs.' : 'This browser cannot hear you, so use the button.'}
+          {voice === 'connecting' && 'Connecting voice help…'}
+          {usingAssistant && `Confused? Just ask. The timer pauses. ${MAX_QUESTIONS - questions} questions left.`}
+          {!usingAssistant && voice !== 'connecting' && (canListen()
+            ? `${voice === 'on' ? 'No questions left. ' : 'Voice help is off. '}You can still say “please repeat”.`
+            : 'This browser cannot hear you, so use the button.')}
         </span>
         {phase === 'done' && <span className="font-bold text-[#0EA874]">Done</span>}
         {phase === 'missed' && <span className="font-bold text-[#D94618]">Time is up</span>}

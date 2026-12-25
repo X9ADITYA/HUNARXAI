@@ -117,9 +117,9 @@ export default function LiveTestPage() {
         <p role="alert">This test needs a computer with a mouse or touchpad. Open this page on a computer.</p>
       ) : stage === 'intro' ? (
         <div className="space-y-4">
-          <p>You will hear {steps.length} short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times.</p>
+          <p>You will hear {steps.length} short instructions about a piece of code. Point or type before the timer ends. You can ask for each one to be repeated 3 times, and ask 3 questions about what an instruction means.</p>
           <p className="rounded-xl bg-[#EBF1FF] p-4 text-sm text-[#1B2559]">
-            Your camera, microphone and what you do on this screen are recorded to check for cheating. Only a person can act on a flag. In this preview the recording stays on your computer and nothing is uploaded. Speech recognition is done by your browser, which may send audio to its maker.
+            Your camera, microphone and what you do on this screen are recorded to check for cheating. Only a person can act on a flag. In this preview the recording stays on your computer and nothing is uploaded. Your voice is sent to Google, or to your browser’s speech service, so it can be understood and answered.
           </p>
           {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
           <button type="button" onClick={allow} className="min-h-11 rounded-xl bg-[#2554E8] px-5 font-bold text-white">
@@ -134,7 +134,7 @@ export default function LiveTestPage() {
       ) : stage === 'check' ? (
         <DeviceCheck lang={lang} stream={stream} faceReader={faceReader} onFaceReader={keepReader} onDone={begin} />
       ) : stage === 'test' ? (
-        <Walkthrough lang={lang} steps={steps} log={log.current} onDone={finished} />
+        <Walkthrough lang={lang} steps={steps} log={log.current} stream={stream} onDone={finished} />
       ) : (
         <div className="space-y-4">
           <h2 className="font-display text-xl font-extrabold">

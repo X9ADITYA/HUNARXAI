@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 import config
 import judge0
+import live
 import runner
 import scoring
 import tasks
@@ -114,6 +115,12 @@ def make_viva(request: VivaRequest):
 @app.post("/integrity/evaluate", dependencies=[Depends(require_key)])
 def evaluate(request: EvaluateRequest):
     return scoring.evaluate(request.levels, request.answers, request.viva, request.events, request.timings)
+
+
+@app.post("/integrity/live-token", dependencies=[Depends(require_key)])
+def live_token():
+    """Voice help in the live code test preview. Not part of the contract yet."""
+    return live.mint()
 
 
 @app.post("/integrity/realtime-token", dependencies=[Depends(require_key)])

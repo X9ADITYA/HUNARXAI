@@ -352,4 +352,6 @@ A camera and microphone check, then spoken micro-actions on a shown piece of cod
 
 Current state: a frontend preview. Checks run in the browser, nothing is uploaded or scored, and it is not in the contract yet. Where this conflicts with sections 1 to 10, ask Abhishek.
 
+Voice help uses Gemini Live. `POST /integrity/live-token` (service key) returns a one-use token; in development the Vite proxy `/voice-token` calls it. This route does not exist in production yet: it needs a logged-in backend endpoint.
+
 Note: the frontend is at the repository root, not in `/frontend`.
