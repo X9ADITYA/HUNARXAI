@@ -38,6 +38,8 @@ class Job(Base):
     title: Mapped[str] = mapped_column(String, nullable=False)
     company: Mapped[str] = mapped_column(String, nullable=False)
     role_id: Mapped[str] = mapped_column(ForeignKey("app.roles.id"), nullable=False)
+    employer_id: Mapped[str | None] = mapped_column(ForeignKey("app.users.id"), nullable=True)
+    keywords: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
 
 
 class Lesson(Base):
@@ -227,6 +229,15 @@ class Invite(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     outcome: Mapped[str | None] = mapped_column(String, nullable=True)
     outcome_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class IdentityView(Base):
+    __tablename__ = "identity_views"
+    __table_args__ = {"schema": "app"}
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    invite_id: Mapped[str] = mapped_column(ForeignKey("app.invites.id"), nullable=False)
+    employer_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
+    viewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class TasksQueue(Base):

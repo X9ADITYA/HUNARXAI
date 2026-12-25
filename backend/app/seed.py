@@ -38,7 +38,20 @@ def seed_demo(db: Session) -> None:
     db.flush()
 
     if db.get(Job, "job-1") is None:
-        db.add(Job(id="job-1", title="Junior Data Analyst", company="Made-up Analytics Pvt Ltd", role_id="data-analyst"))
+        db.add(
+            Job(
+                id="job-1",
+                title="Junior Data Analyst",
+                company="Made-up Analytics Pvt Ltd",
+                role_id="data-analyst",
+                employer_id="employer-1",
+                keywords=["SQL", "Python", "data cleaning"],
+            )
+        )
+    else:
+        job = db.get(Job, "job-1")
+        job.employer_id = "employer-1"
+        job.keywords = ["SQL", "Python", "data cleaning"]
 
     lesson_data = [
         ("lesson-1", "SQL basics", "Learn SELECT and WHERE.", "SELECT * FROM sales"),
