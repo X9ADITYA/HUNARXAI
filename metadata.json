@@ -1,0 +1,6 @@
+{
+  "name": "HunarX",
+  "description": "A hiring and career discovery platform for jobs, internships, competitions, hiring samples, upcoming events, company offers, and technology briefs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

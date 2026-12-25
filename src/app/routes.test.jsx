@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { matchRoutes } from 'react-router-dom';
+import { appRoutes } from './AppRoutes';
+
+describe('registered app routes', () => {
+  it.each([
+    '/login',
+    '/student',
+    '/student/lessons/lesson-1',
+    '/student/roles/data-analyst/rules',
+    '/student/attempts/attempt-1',
+    '/student/attempts/attempt-1/viva',
+    '/student/attempts/attempt-1/result',
+    '/student/jobs',
+    '/student/invites',
+    '/employer',
+    '/employer/jobs/job-1',
+    '/employer/jobs/job-1/candidates/C-104',
+    '/employer/jobs/job-1/invites',
+    '/employer/jobs/job-1/comparison',
+    '/reviewer',
+    '/reviewer/reviews/review-1',
+  ])('matches %s', (pathname) => {
+    expect(matchRoutes(appRoutes, pathname)).not.toBeNull();
+  });
+
+  it('matches unknown paths with the fallback route', () => {
+    expect(matchRoutes(appRoutes, '/not-a-page')?.at(-1)?.route.path).toBe('*');
+  });
+});

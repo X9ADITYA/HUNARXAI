@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Energetic Proof-Over-Pedigree tokens — NO harsh pure black text */
+  --color-ink: #1B2559;
+  --color-ink-body: #34406B;
+  --color-ink-muted: #5C6994;
+  --color-cobalt: #2554E8;
+  --color-cobalt-deep: #1B3FB8;
+  --color-coral: #F96432;
+  --color-emerald-pop: #0EA874;
+  --color-marigold: #F59E0B;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F4F7FF;
+    color: #1B2559;
+  }
+
+  .dark body {
+    background-color: #0D1429;
+    color: #E8EDFF;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: rgba(37, 84, 232, 0.16);
+    color: #1B3FB8;
+  }
+
+  .dark ::selection {
+    background-color: rgba(96, 165, 250, 0.28);
+    color: #E8EDFF;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #2554E8;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle energetic surface sheen & crisp card shadows */
+.card-energetic {
+  background-color: #FFFFFF;
+  border: 1px solid #DDE5FA;
+  box-shadow: 0 2px 10px -2px rgba(27, 37, 89, 0.05);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.card-energetic:hover {
+  border-color: #BAC8F5;
+  box-shadow: 0 14px 28px -14px rgba(37, 84, 232, 0.18);
+}
+.dark .card-energetic {
+  background-color: #141E3A;
+  border-color: #24325B;
+  box-shadow: 0 4px 16px -4px rgba(5, 10, 28, 0.45);
+}
+.dark .card-energetic:hover {
+  border-color: #3B54A0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.clean-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.clean-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.clean-scroll::-webkit-scrollbar-thumb {
+  background: rgba(92, 105, 148, 0.25);
+  border-radius: 9999px;
+}
+.clean-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(37, 84, 232, 0.45);
+}
