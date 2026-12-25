@@ -6,7 +6,7 @@ import { useServerNow, warning, withStudent } from './PeerShell';
 import { callNote, clock, instructionKey, isSilent, msLeft, recordingOf } from './logic';
 import { TEXT } from './text';
 
-export default function LiveCall({ view, control, lang }) {
+export default function LiveCall({ view, control, lang, noSound = false }) {
   const t = TEXT[lang];
   const navigate = useNavigate();
   const { phase, partner, question, card: challenge, phaseCount } = view.room;
@@ -57,7 +57,7 @@ export default function LiveCall({ view, control, lang }) {
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <section className="space-y-2">
           <div className="relative overflow-hidden rounded-2xl bg-[#0D1429] text-white">
-            <video ref={remote} autoPlay playsInline muted={silent} aria-label={t.partner} className={`aspect-video w-full object-contain ${call?.partner.camera ? '' : 'opacity-0'}`} />
+            <video ref={remote} autoPlay playsInline muted={silent || noSound} aria-label={t.partner} className={`aspect-video w-full object-contain ${call?.partner.camera ? '' : 'opacity-0'}`} />
             {!note && !call?.partner.camera && <p className="absolute inset-0 grid place-items-center p-4 text-center">{t.partnerCameraOff}</p>}
             {note && <p role="status" className="absolute inset-0 grid place-items-center bg-[#0D1429]/80 p-4 pb-20 text-center text-sm font-bold sm:text-base">{t.notes[note]}{recording && note !== 'connecting' && ` ${t.stillRecording[recording]}`}</p>}
             <p className="absolute left-2 top-2 rounded bg-black/60 px-2 py-1 text-xs font-bold">
