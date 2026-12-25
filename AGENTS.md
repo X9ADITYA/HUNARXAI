@@ -357,3 +357,10 @@ Login: Firebase (Google or email) at `/login`; the backend checks the Firebase t
 Voice help uses Gemini Live. The browser gets a one-use token from the backend, which asks integrity for it.
 
 Note: the frontend is at the repository root, not in `/frontend`.
+
+## 12. Job requirements and review
+
+- Employers pick which live tests a job needs (`/employer`); students apply only after passing them (`/student/jobs`, 3 of 4 actions).
+- Four tests: Python and SQL, two levels each (`integrity/livetest.py`). Student SQL runs read-only in an in-memory database.
+- After a test, `integrity/review.py` applies screen rules and asks Gemini to watch the recording. Flags go to `/reviewer`; only a person can stop a test from counting. If Gemini is unreachable the rules still apply and the result is marked as not AI-reviewed.
+- Reviewers are the verified emails in `REVIEWER_EMAILS`, or the demo reviewer on a local setup.

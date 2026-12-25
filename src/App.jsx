@@ -4,6 +4,9 @@
  */
 
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { firebaseReady, signOutFirebase } from './auth/firebase';
+import { clearSession, loadSession } from './auth/session';
 import {
   COMPANY_OFFERS,
   COMPETITIONS,
@@ -80,12 +83,27 @@ export default function App() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [isSignedIn, setIsSignedIn] = useState(() =>
+  const navigate = useNavigate();
+  const [session, setSession] = useState(() => loadSession());
+  const [demoSignedIn, setIsSignedIn] = useState(() =>
     loadStored('benchwork_v2_signed_in', true)
   );
-  const [user, setUser] = useState(() =>
+  const [demoUser, setUser] = useState(() =>
     loadStored('benchwork_v2_user', INITIAL_USER)
   );
+  // With Firebase set up, the real session decides who is signed in.
+  const isSignedIn = firebaseReady || session ? Boolean(session) : demoSignedIn;
+  const user = session
+    ? { ...demoUser, name: session.user.name || session.user.candidateCode || session.user.type, blindId: session.user.candidateCode ?? '—' }
+    : demoUser;
+  const openAuth = () => (firebaseReady ? navigate('/login') : setAuthModalOpen(true));
+  const signOut = () => {
+    clearSession();
+    setSession(null);
+    setIsSignedIn(false);
+    signOutFirebase().catch(() => {});
+    showToast('Signed out');
+  };
   const [savedIds, setSavedIds] = useState(() =>
     loadStored('benchwork_v2_saved', ['job-1', 'smp-1', 'tb-1'])
   );
@@ -130,11 +148,11 @@ export default function App() {
     localStorage.setItem('benchwork_v2_lang', JSON.stringify(lang));
   }, [lang]);
   useEffect(() => {
-    localStorage.setItem('benchwork_v2_signed_in', JSON.stringify(isSignedIn));
-  }, [isSignedIn]);
+    localStorage.setItem('benchwork_v2_signed_in', JSON.stringify(demoSignedIn));
+  }, [demoSignedIn]);
   useEffect(() => {
-    localStorage.setItem('benchwork_v2_user', JSON.stringify(user));
-  }, [user]);
+    localStorage.setItem('benchwork_v2_user', JSON.stringify(demoUser));
+  }, [demoUser]);
   useEffect(() => {
     localStorage.setItem('benchwork_v2_saved', JSON.stringify(savedIds));
   }, [savedIds]);
@@ -441,11 +459,8 @@ export default function App() {
           onToggleTheme={() => setDarkMode((prev) => !prev)}
           onUpdateUser={(patch) => setUser((prev) => ({ ...prev, ...patch }))}
           isSignedIn={isSignedIn}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onSignOut={() => {
-            setIsSignedIn(false);
-            showToast('Signed out');
-          }}
+          onOpenAuth={openAuth}
+          onSignOut={signOut}
         />
       );
     }
@@ -551,7 +566,7 @@ export default function App() {
         onToggleTheme={() => setDarkMode((prev) => !prev)}
         user={user}
         isSignedIn={isSignedIn}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAuth={openAuth}
         savedCount={savedIds.length}
         applicationCount={applications.length}
         unreadMessages={unreadMessages}
@@ -587,11 +602,8 @@ export default function App() {
           onOpenNotification={handleOpenNotification}
           isSignedIn={isSignedIn}
           user={user}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onSignOut={() => {
-            setIsSignedIn(false);
-            showToast('Signed out');
-          }}
+          onOpenAuth={openAuth}
+          onSignOut={signOut}
         />
 
         <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-8 lg:px-10 pt-6 sm:pt-8">

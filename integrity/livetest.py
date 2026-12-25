@@ -1,73 +1,236 @@
-"""The live code test: which actions are asked for, and whether each one was done.
+"""The live code tests: which actions are asked for, and whether each one was done.
 
 `public` goes to the browser. `private` stays on the server and holds the answers.
+Student Python is only parsed, never run. Student SQL runs in a throwaway
+in-memory database that allows reading only.
 """
 import ast
 import random
 import re
+import sqlite3
 
-FUNCTION = "total_sales"
-CODE = '''def total_sales(orders, city):
+PASS_MARK = 3  # of the four actions
+
+SKILLS = {"python": "Python", "sql": "SQL"}
+
+PYTHON_1 = '''def total_sales(orders, city):
     total = 0
     for order in orders:
         if order["city"] == city:
             total += order["amount"]
     return total
 '''
+PYTHON_2 = '''def top_students(marks, limit):
+    passed = []
+    for name, score in marks.items():
+        if score >= limit:
+            passed.append(name)
+    return sorted(passed)
+'''
+SQL_1 = '''SELECT city, amount
+FROM sales
+WHERE amount > 100
+ORDER BY amount;
+'''
+SQL_2 = '''SELECT city, SUM(amount) AS total
+FROM sales
+GROUP BY city;
+'''
+SALES = [("Pune", 50), ("Pune", 700), ("Nashik", 300), ("Mumbai", 900), ("Pune", 120)]
 NEW_NAMES = ["town", "place", "area"]
 
 
-def _targets() -> dict:
-    """Which pieces of the code count, as "line:column" or a whole "line"."""
-    function = ast.parse(CODE).body[0]
-    total_line = next(n.lineno for n in ast.walk(function) if isinstance(n, ast.AugAssign))
-    return {
-        "point-param": ["%d:%d" % (a.lineno, a.col_offset) for a in function.args.args],
-        "point-total": [str(total_line)],
-    }
+def _position(code: str, line: int, word: str) -> str:
+    """"line:column" of a word, numbered the way the browser numbers them."""
+    return "%d:%d" % (line, re.search(rf"\b{word}\b", code.splitlines()[line - 1]).start())
 
 
-def generate(seed: str) -> dict:
-    new_name = random.Random(seed).choice(NEW_NAMES)
-    targets = _targets()
+def _step(step_id, kind, seconds, en, hi):
+    return {"id": step_id, "kind": kind, "seconds": seconds, "prompt": {"en": en, "hi": hi}}
 
-    def step(step_id, kind, seconds, en, hi):
-        return {"id": step_id, "kind": kind, "seconds": seconds, "prompt": {"en": en, "hi": hi}}
 
+def _python_1(rng):
+    new = rng.choice(NEW_NAMES)
     steps = [
-        step("point-param", "point", 5,
-             "Take your mouse over an argument of the function, and hold it there.",
-             "अपना माउस फ़ंक्शन के किसी आर्ग्युमेंट पर ले जाइए और वहीं रोकिए।"),
-        step("point-total", "point", 5,
-             "Now point at the line that adds to the total.",
-             "अब उस लाइन पर माउस ले जाइए जो टोटल में जोड़ती है।"),
-        step("rename", "edit", 30,
-             f"Rename the argument city to {new_name}, everywhere it is used.",
-             f"आर्ग्युमेंट city का नाम बदलकर {new_name} कीजिए, हर उस जगह जहाँ वह इस्तेमाल हुआ है।"),
-        step("remove-args", "edit", 20,
-             "Now remove all the arguments from inside the function brackets.",
-             "अब फ़ंक्शन के ब्रैकेट के अंदर से सारे आर्ग्युमेंट हटा दीजिए।"),
+        _step("point-param", "point", 5,
+              "Take your mouse over an argument of the function, and hold it there.",
+              "अपना माउस फ़ंक्शन के किसी आर्ग्युमेंट पर ले जाइए और वहीं रोकिए।"),
+        _step("point-total", "point", 5,
+              "Now point at the line that adds to the total.",
+              "अब उस लाइन पर माउस ले जाइए जो टोटल में जोड़ती है।"),
+        _step("rename", "edit", 30,
+              f"Rename the argument city to {new}, everywhere it is used.",
+              f"आर्ग्युमेंट city का नाम बदलकर {new} कीजिए, हर उस जगह जहाँ वह इस्तेमाल हुआ है।"),
+        _step("remove-args", "edit", 20,
+              "Now remove all the arguments from inside the function brackets.",
+              "अब फ़ंक्शन के ब्रैकेट के अंदर से सारे आर्ग्युमेंट हटा दीजिए।"),
     ]
     private = {
-        "point-param": {"targets": targets["point-param"]},
-        "point-total": {"targets": targets["point-total"]},
-        "rename": {"from": "city", "to": new_name},
-        "remove-args": {},
+        "point-param": {"targets": [_position(PYTHON_1, 1, "orders"), _position(PYTHON_1, 1, "city")]},
+        "point-total": {"targets": ["5"]},
+        "rename": {"check": "rename", "from": "city", "to": new},
+        "remove-args": {"check": "no-args"},
     }
-    return {"public": {"code": CODE, "steps": steps}, "private": private}
+    return PYTHON_1, steps, private
+
+
+def _python_2(rng):
+    default = rng.choice([35, 40, 50])
+    steps = [
+        _step("point-condition", "point", 8,
+              "Point at the line that runs only when the condition is true.",
+              "उस लाइन पर माउस ले जाइए जो सिर्फ़ शर्त सही होने पर चलती है।"),
+        _step("point-sort", "point", 8,
+              "Point at the word that puts the names in order.",
+              "उस शब्द पर माउस ले जाइए जो नामों को क्रम में लगाता है।"),
+        _step("default", "edit", 30,
+              f"Give the argument limit a default value of {default}.",
+              f"आर्ग्युमेंट limit को {default} की डिफ़ॉल्ट वैल्यू दीजिए।"),
+        _step("count", "edit", 40,
+              "Change the function so it returns how many students passed, not their names.",
+              "फ़ंक्शन को बदलिए ताकि वह नामों के बजाय पास हुए छात्रों की संख्या लौटाए।"),
+    ]
+    private = {
+        "point-condition": {"targets": ["5"]},
+        "point-sort": {"targets": [_position(PYTHON_2, 6, "sorted")]},
+        "default": {"check": "default", "value": default},
+        "count": {"check": "count"},
+    }
+    return PYTHON_2, steps, private
+
+
+def _sql_1(rng):
+    limit = rng.choice([200, 400, 500])
+    big = f"SELECT city, amount FROM sales WHERE amount > {limit} ORDER BY amount"
+    steps = [
+        _step("point-table", "point", 5,
+              "Point at the name of the table this query reads.",
+              "उस टेबल के नाम पर माउस ले जाइए जिसे यह क्वेरी पढ़ती है।"),
+        _step("point-filter", "point", 5,
+              "Now point at the line that filters the rows.",
+              "अब उस लाइन पर माउस ले जाइए जो पंक्तियों को छाँटती है।"),
+        _step("filter", "edit", 25,
+              f"Change the query to keep only amounts above {limit}.",
+              f"क्वेरी बदलिए ताकि सिर्फ़ {limit} से ज़्यादा वाली रकम रहे।"),
+        _step("descending", "edit", 25,
+              "Now show the largest amount first.",
+              "अब सबसे बड़ी रकम सबसे पहले दिखाइए।"),
+    ]
+    private = {
+        "point-table": {"targets": [_position(SQL_1, 2, "sales")]},
+        "point-filter": {"targets": ["3"]},
+        "filter": {"check": "sql", "queries": [big], "ordered": False},
+        # Accepted with or without the previous change, so one miss does not cost two.
+        "descending": {"check": "sql", "ordered": True,
+                       "queries": [big + " DESC", "SELECT city, amount FROM sales WHERE amount > 100 ORDER BY amount DESC"]},
+    }
+    return SQL_1, steps, private
+
+
+def _sql_2(rng):
+    steps = [
+        _step("point-sum", "point", 5,
+              "Point at the function that adds the values up.",
+              "उस फ़ंक्शन पर माउस ले जाइए जो वैल्यू को जोड़ता है।"),
+        _step("point-group", "point", 5,
+              "Point at the line that makes one row for each city.",
+              "उस लाइन पर माउस ले जाइए जो हर शहर की एक पंक्ति बनाती है।"),
+        _step("count", "edit", 30,
+              "Change the query to count the sales in each city, instead of adding the amounts.",
+              "क्वेरी बदलिए ताकि रकम जोड़ने के बजाय हर शहर की बिक्री की गिनती हो।"),
+        _step("having", "edit", 40,
+              "Now keep only the cities that have more than one sale.",
+              "अब सिर्फ़ वे शहर रखिए जिनकी एक से ज़्यादा बिक्री है।"),
+    ]
+    private = {
+        "point-sum": {"targets": [_position(SQL_2, 1, "SUM")]},
+        "point-group": {"targets": ["3"]},
+        "count": {"check": "sql", "ordered": False, "queries": ["SELECT city, COUNT(*) FROM sales GROUP BY city"]},
+        "having": {"check": "sql", "ordered": False, "firstColumn": True,
+                   "queries": ["SELECT city FROM sales GROUP BY city HAVING COUNT(*) > 1"]},
+    }
+    return SQL_2, steps, private
+
+
+TESTS = {
+    "python-1": ("python", 1, {"en": "Python: reading a function", "hi": "Python: फ़ंक्शन पढ़ना"}, _python_1),
+    "python-2": ("python", 2, {"en": "Python: changing behaviour", "hi": "Python: काम बदलना"}, _python_2),
+    "sql-1": ("sql", 1, {"en": "SQL: filtering rows", "hi": "SQL: पंक्तियाँ छाँटना"}, _sql_1),
+    "sql-2": ("sql", 2, {"en": "SQL: grouping rows", "hi": "SQL: पंक्तियाँ समूह में"}, _sql_2),
+}
+
+
+def catalog() -> list:
+    return [{"id": key, "skill": skill, "level": level, "title": title} for key, (skill, level, title, _) in TESTS.items()]
+
+
+def generate(seed: str, test_id: str = "python-1") -> dict:
+    code, steps, private = TESTS[test_id][3](random.Random(seed))
+    return {
+        "public": {"testId": test_id, "title": TESTS[test_id][2], "code": code, "steps": steps, "passMark": PASS_MARK},
+        "private": private,
+    }
 
 
 def _function(code: str):
-    for node in ast.parse(code).body:
-        if isinstance(node, ast.FunctionDef) and node.name == FUNCTION:
-            return node
-    return None
+    return next((n for n in ast.parse(code).body if isinstance(n, ast.FunctionDef)), None)
 
 
 def _arguments(function) -> list:
     a = function.args
     every = a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg]
     return [item.arg for item in every if item]
+
+
+def _check_python(expected: dict, code: str) -> bool:
+    kind = expected["check"]
+    if kind == "no-args":
+        # The body is left using missing names, so only the definition line has to be valid.
+        line = re.search(r"^def\s+total_sales\b.*$", code, re.MULTILINE)
+        function = _function(line.group(0) + "\n    pass\n") if line else None
+        return function is not None and not _arguments(function)
+    function = _function(code)
+    if function is None:
+        return False
+    if kind == "rename":
+        names = [n.id for n in ast.walk(function) if isinstance(n, ast.Name)]
+        arguments = _arguments(function)
+        return expected["to"] in arguments and expected["to"] in names and expected["from"] not in names + arguments
+    if kind == "default":
+        args = function.args.args
+        defaults = dict(zip([a.arg for a in args][len(args) - len(function.args.defaults):], function.args.defaults))
+        value = defaults.get("limit")
+        return isinstance(value, ast.Constant) and value.value == expected["value"]
+    if kind == "count":
+        returns = [n.value for n in ast.walk(function) if isinstance(n, ast.Return) and n.value is not None]
+        return bool(returns) and all(
+            isinstance(r, ast.Call) and getattr(r.func, "id", "") == "len" and "passed" in ast.dump(r) for r in returns
+        )
+    return False
+
+
+def _rows(query: str) -> list:
+    db = sqlite3.connect(":memory:")
+    try:
+        db.execute("CREATE TABLE sales (city TEXT, amount INTEGER)")
+        db.executemany("INSERT INTO sales VALUES (?, ?)", SALES)
+        allowed = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION}
+        db.set_authorizer(lambda action, *_: sqlite3.SQLITE_OK if action in allowed else sqlite3.SQLITE_DENY)
+        budget = iter(range(200))  # stops a query that would run for ever
+        db.set_progress_handler(lambda: 0 if next(budget, None) is not None else 1, 1000)
+        return db.execute(query).fetchmany(100)
+    finally:
+        db.close()
+
+
+def _check_sql(expected: dict, code: str) -> bool:
+    got = _rows(code)
+    for query in expected["queries"]:
+        want = _rows(query)
+        mine = [row[:1] for row in got] if expected.get("firstColumn") else got
+        if (mine == want) if expected["ordered"] else (sorted(mine, key=repr) == sorted(want, key=repr)):
+            return True
+    return False
 
 
 def check(private: dict, step_id: str, answer: dict) -> bool:
@@ -77,21 +240,8 @@ def check(private: dict, step_id: str, answer: dict) -> bool:
     if "targets" in expected:
         target = str(answer.get("target", ""))
         return target in expected["targets"] or target.split(":")[0] in expected["targets"]
-
     code = str(answer.get("code", ""))[:5000]
     try:
-        if step_id == "rename":
-            function = _function(code)
-            if function is None or expected["to"] not in _arguments(function):
-                return False
-            names = [n.id for n in ast.walk(function) if isinstance(n, ast.Name)]
-            return expected["from"] not in names + _arguments(function) and expected["to"] in names
-        # Removing the arguments leaves the body using missing names, or unfinished,
-        # so only the definition line has to be valid.
-        line = re.search(rf"^def\s+{FUNCTION}\b.*$", code, re.MULTILINE)
-        if not line:
-            return False
-        function = _function(line.group(0) + "\n    pass\n")
-        return function is not None and not _arguments(function)
-    except (SyntaxError, ValueError, RecursionError):
+        return _check_sql(expected, code) if expected["check"] == "sql" else _check_python(expected, code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError, sqlite3.Error, sqlite3.Warning):
         return False

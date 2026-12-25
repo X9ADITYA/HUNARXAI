@@ -6,15 +6,16 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
 from fastapi import Path as PathParameter
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+import base64
 
 from app.auth import get_current_user
 from app.clock import utc_now
 from app.config import get_settings
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.errors import api_error
 from app.integrity_client import IntegrityUnavailable, integrity_post_sync
 from app.models import LiveTest, User
@@ -38,6 +39,7 @@ Sequence = Annotated[int, PathParameter(ge=0, lt=MAX_CHUNKS)]
 class StartRequest(BaseModel):
     lang: Literal["en", "hi"]
     consent: bool
+    testId: str = Field(default="python-1", max_length=40)
 
 
 class AnswerRequest(BaseModel):
@@ -81,6 +83,34 @@ def _folder(test_id: str) -> Path:
     return Path(get_settings().upload_dir) / "live-tests" / test_id
 
 
+def recording_path(test_id: str) -> Path:
+    return _folder(test_id) / "recording.webm"
+
+
+def review_recording_and_log(test_id: str) -> None:
+    """Runs after the reply. If the check itself fails, a person looks instead."""
+    with SessionLocal() as db:
+        test = db.get(LiveTest, test_id)
+        events = list(test.events)
+    path = recording_path(test_id)
+    # Larger recordings cannot be sent in one request; a reviewer still has the file.
+    small = path.exists() and path.stat().st_size <= 14 * 1024 * 1024
+    video = base64.b64encode(path.read_bytes()).decode() if small else ""
+    try:
+        reply = integrity_post_sync("/integrity/live/review", {"events": events, "video": video}, timeout=120)
+        status = "needs_review" if reply["needsReview"] else "clear"
+        flags, ai_reviewed = reply["flags"], reply["aiReviewed"]
+    except (IntegrityUnavailable, KeyError):
+        status, ai_reviewed = "needs_review", False
+        flags = [{"code": "NOT_CHECKED", "severity": "medium", "source": "system",
+                  "reason": {"en": "The automatic check did not run.", "hi": "स्वचालित जाँच नहीं चली।"}}]
+    with SessionLocal() as db:
+        test = db.get(LiveTest, test_id, with_for_update=True)
+        if test.review_status == "processing":  # a reviewer may have decided already
+            test.review_status, test.flags, test.ai_reviewed = status, flags, ai_reviewed
+            db.commit()
+
+
 def _public_step(test: LiveTest, step_id: str) -> dict[str, Any]:
     for step in test.public["steps"]:
         if step["id"] == step_id:
@@ -95,11 +125,11 @@ def start(payload: StartRequest, db: Session = Depends(get_db), user: User = Dep
         return api_error("VALIDATION", "Consent is required.")
     test_id = "live_" + uuid.uuid4().hex
     try:
-        generated = integrity_post_sync("/integrity/live/steps", {"seed": uuid.uuid4().hex})
+        generated = integrity_post_sync("/integrity/live/steps", {"seed": uuid.uuid4().hex, "testId": payload.testId})
         public, private = generated["public"], generated["private"]
     except (IntegrityUnavailable, KeyError):
         return api_error("RUNNER_BUSY", "The test service is unavailable. Try again.")
-    db.add(LiveTest(id=test_id, user_id=user.id, lang=payload.lang, public=public, private=private, steps={}, events=[]))
+    db.add(LiveTest(id=test_id, user_id=user.id, lang=payload.lang, test_id=payload.testId, public=public, private=private, steps={}, events=[]))
     db.commit()
     return {"id": test_id, **public}
 
@@ -190,7 +220,13 @@ def add_recording(
 
 
 @router.post("/{live_test_id}/finish")
-def finish(live_test_id: TestId, payload: FinishRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def finish(
+    live_test_id: TestId,
+    payload: FinishRequest,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     test = _owned(db, live_test_id, user, open_only=False)
     folder = _folder(live_test_id)
     if test.finished_at is None:
@@ -205,7 +241,9 @@ def finish(live_test_id: TestId, payload: FinishRequest, db: Session = Depends(g
         test.finished_at = utc_now()
         test.recording_chunks = payload.chunks
         test.recording_missing = len(missing)
+        test.review_status = "processing"
         db.commit()
+        background.add_task(review_recording_and_log, test.id)
     results = []
     for step in test.public["steps"]:
         state = test.steps.get(step["id"], {})

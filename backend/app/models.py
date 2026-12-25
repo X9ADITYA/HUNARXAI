@@ -37,9 +37,11 @@ class Job(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     title: Mapped[str] = mapped_column(String, nullable=False)
     company: Mapped[str] = mapped_column(String, nullable=False)
-    role_id: Mapped[str] = mapped_column(ForeignKey("app.roles.id"), nullable=False)
+    role_id: Mapped[str | None] = mapped_column(ForeignKey("app.roles.id"), nullable=True)
     employer_id: Mapped[str | None] = mapped_column(ForeignKey("app.users.id"), nullable=True)
     keywords: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tests: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)  # live tests required
 
 
 class Lesson(Base):
@@ -328,3 +330,21 @@ class LiveTest(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recording_chunks: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recording_missing: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    test_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_status: Mapped[str | None] = mapped_column(String, nullable=True)
+    flags: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    ai_reviewed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    reviewer_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class LiveApplication(Base):
+    __tablename__ = "live_applications"
+    __table_args__ = (
+        UniqueConstraint("job_id", "student_id", name="uq_live_application"),
+        {"schema": "app"},
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("app.jobs.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

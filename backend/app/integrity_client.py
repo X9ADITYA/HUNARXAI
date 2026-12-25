@@ -76,25 +76,24 @@ def _fake_response(path: str) -> dict[str, Any]:
     return {}
 
 
-def _real_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _real_post(path: str, payload: dict[str, Any] | None, timeout: float = 10) -> dict[str, Any]:
     settings = get_settings()
     try:
-        with httpx.Client(timeout=10) as client:
-            response = client.post(
-                f"{settings.integrity_url.rstrip('/')}{path}",
-                json=payload,
-                headers={"X-Service-Key": settings.service_key},
-            )
+        with httpx.Client(timeout=timeout) as client:
+            url = f"{settings.integrity_url.rstrip('/')}{path}"
+            headers = {"X-Service-Key": settings.service_key}
+            response = client.get(url, headers=headers) if payload is None else client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             return response.json()
     except (httpx.HTTPError, json.JSONDecodeError) as exc:
         raise IntegrityUnavailable("Integrity service unavailable.") from exc
 
 
-def integrity_post_sync(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def integrity_post_sync(path: str, payload: dict[str, Any] | None, timeout: float = 10) -> dict[str, Any]:
+    """A payload of None reads with GET."""
     if get_settings().integrity_mode == "fake":
         return _fake_response(path)
-    return _real_post(path, payload)
+    return _real_post(path, payload, timeout)
 
 
 async def integrity_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:

@@ -39,7 +39,7 @@ from app.auth import create_token, get_current_user
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error, validation_handler
-from app import firebase, live_test
+from app import firebase, hiring, live_test
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
@@ -63,6 +63,7 @@ from app.models import (
     Viva,
     VivaAnswer,
     Invite,
+    LiveApplication,
     LoginThrottle,
     WorkerHeartbeat,
 )
@@ -225,6 +226,7 @@ def _contract_openapi() -> dict:
 app.openapi = _contract_openapi
 
 live_test.register(app)
+hiring.register(app)
 
 PathId = Annotated[str, PathParameter(min_length=1, max_length=100)]
 CandidatePath = Annotated[str, PathParameter(min_length=1, max_length=20)]
@@ -397,6 +399,13 @@ def firebase_login(payload: FirebaseLoginRequest, request: Request, db: Session 
 
     user_id = "fb_" + claims["sub"]
     user = db.get(User, user_id)
+    # Reviewers are named in the settings, and only a verified email counts.
+    reviewers = {e.strip().lower() for e in get_settings().reviewer_emails.split(",") if e.strip()}
+    if claims.get("email_verified") and str(claims.get("email", "")).lower() in reviewers:
+        if user is None:
+            user = User(id=user_id, type="reviewer", candidate_code=None)
+            db.add(user)
+            db.commit()
     if user is None:
         # The account type is chosen once. Reviewers are never self-registered.
         candidate = _new_candidate_code(db) if payload.accountType == "student" else None
@@ -457,7 +466,7 @@ async def practice_run(
 @app.get("/api/jobs")
 def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
-    rows = db.scalars(select(Job).order_by(Job.id)).all()
+    rows = db.scalars(select(Job).where(Job.role_id.is_not(None)).order_by(Job.id)).all()
     reply = []
     for row in rows:
         can_apply = False
@@ -637,7 +646,7 @@ def employer_jobs(db: Session = Depends(get_db), user: User = Depends(get_curren
     require_type(user, {"employer"})
     jobs = db.scalars(
         select(Job)
-        .where(Job.employer_id == user.id)
+        .where(Job.employer_id == user.id, Job.role_id.is_not(None))
         .order_by(Job.id)
     ).all()
     reply = []
@@ -875,7 +884,17 @@ def send_invite(
                 Application.student_id == student.id,
             )
         )
-    if application is None or _passed_application_attempt(db, application) is None:
+    live_application = None
+    if student is not None:
+        live_application = db.scalar(
+            select(LiveApplication).where(
+                LiveApplication.job_id == job.id,
+                LiveApplication.student_id == student.id,
+            )
+        )
+    if live_application is None and (
+        application is None or _passed_application_attempt(db, application) is None
+    ):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
 
     now = utc_now()

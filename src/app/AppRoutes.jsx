@@ -5,6 +5,9 @@ const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
 const LoginPage = lazy(() => import('../auth/LoginPage.jsx'));
 const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
+const StudentJobs = lazy(() => import('../hiring/StudentJobs.jsx'));
+const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
+const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false };
@@ -73,6 +76,9 @@ const pathTitles = [
 
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
+  { path: '/student/jobs', element: pageElement('Jobs', StudentJobs) },
+  { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
+  { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
   {
     path: '/student',
     element: pageElement('Student home', ExistingStudentApp),
@@ -80,7 +86,7 @@ export const appRoutes = [
   { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
   ...pathTitles
-    .filter(([path]) => path !== '/student' && path !== '/login')
+    .filter(([path]) => !['/student', '/login', '/student/jobs', '/employer', '/reviewer'].includes(path))
     .map(([path, title]) => ({ path, element: pageElement(title) })),
   { path: '*', element: pageElement('Page not found', RoutePlaceholder, { notFound: true }) },
 ];
