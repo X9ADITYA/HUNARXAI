@@ -1,20 +1,37 @@
 import asyncio
+import copy
+import hashlib
 import io
 import logging
 import warnings
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 import secrets
+from typing import Annotated, Literal
 import uuid
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+import httpx
+import yaml
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Path as PathParameter,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
 from PIL import Image, UnidentifiedImageError
 
-from sqlalchemy import select, func
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.auth import create_token, get_current_user
@@ -44,8 +61,11 @@ from app.models import (
     Viva,
     VivaAnswer,
     Invite,
+    LoginThrottle,
+    WorkerHeartbeat,
 )
 from app.permissions import require_type
+from app.request_limits import RequestBodyLimitMiddleware
 from app.schemas import (
     AttemptCreateRequest,
     DemoLoginRequest,
@@ -88,7 +108,10 @@ def expired_level_sweep() -> None:
 
 async def expired_level_worker() -> None:
     while True:
-        await asyncio.to_thread(process_one_task)
+        try:
+            await asyncio.to_thread(process_one_task)
+        except Exception:
+            logger.error("Background queue poll failed.")
         await asyncio.sleep(get_settings().worker_poll_seconds)
 
 
@@ -119,10 +142,91 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_exception_handler(RequestValidationError, validation_handler)
+app.add_middleware(RequestBodyLimitMiddleware)
+
+_OPENAPI_PATH_PARAMETER_NAMES = {
+    "practice_id": "id",
+    "attempt_id": "id",
+    "level_number": "n",
+    "client_id": "clientId",
+    "job_id": "id",
+    "candidate_code": "candidateCode",
+    "invite_id": "id",
+    "review_id": "id",
+    "snapshot_id": "snapshotId",
+}
+
+
+def _contract_openapi() -> dict:
+    if app.openapi_schema is not None:
+        return app.openapi_schema
+
+    schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+    contract_file = Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml"
+    contract = yaml.safe_load(contract_file.read_text(encoding="utf-8"))
+    paths = {}
+    for path, operations in schema["paths"].items():
+        if path == "/health":
+            continue
+        normalized_path = path
+        for generated_name, contract_name in _OPENAPI_PATH_PARAMETER_NAMES.items():
+            normalized_path = normalized_path.replace(
+                "{" + generated_name + "}",
+                "{" + contract_name + "}",
+            )
+        if normalized_path in paths:
+            raise RuntimeError(f"Duplicate OpenAPI path after normalization: {normalized_path}")
+        for operation in operations.values():
+            for parameter in operation.get("parameters", []):
+                if parameter.get("in") == "path":
+                    parameter["name"] = _OPENAPI_PATH_PARAMETER_NAMES.get(
+                        parameter["name"],
+                        parameter["name"],
+                    )
+        paths[normalized_path] = operations
+    if set(paths) != set(contract["paths"]):
+        raise RuntimeError("FastAPI routes differ from the public OpenAPI contract.")
+    schema["openapi"] = contract["openapi"]
+    schema["info"] = copy.deepcopy(contract["info"])
+    schema["servers"] = copy.deepcopy(contract.get("servers", []))
+    schema["security"] = copy.deepcopy(contract.get("security", []))
+    schema["paths"] = paths
+    schema["components"] = copy.deepcopy(contract["components"])
+    error_content = {
+        "description": "Request validation error",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},
+    }
+    for path, generated_operations in list(paths.items()):
+        contract_operations = copy.deepcopy(contract["paths"][path])
+        generated_methods = {
+            candidate
+            for candidate in generated_operations
+            if candidate in {"get", "post", "put", "patch", "delete"}
+        }
+        contract_methods = {
+            candidate
+            for candidate in contract_operations
+            if candidate in {"get", "post", "put", "patch", "delete"}
+        }
+        if generated_methods != contract_methods:
+            raise RuntimeError(f"FastAPI methods differ from the contract at {path}.")
+        for method in generated_methods:
+            contract_operations[method]["responses"]["422"] = copy.deepcopy(error_content)
+        paths[path] = contract_operations
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _contract_openapi
+
+PathId = Annotated[str, PathParameter(min_length=1, max_length=100)]
+CandidatePath = Annotated[str, PathParameter(min_length=1, max_length=20)]
+LevelNumberPath = Annotated[int, PathParameter(ge=1, le=3)]
 
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled backend request failure.")
     return api_error("VALIDATION", "The request could not be completed.")
 
 
@@ -138,17 +242,119 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     return api_error(code, message)
 
 
-@app.get("/health")
+@app.get("/health", include_in_schema=False)
 def health(db: Session = Depends(get_db)):
+    database_status = "ok"
+    worker_status = "unavailable"
+    integrity_status = "unavailable"
+
     try:
         db.execute(select(1))
-        return {"status": "ok", "database": "ok", "worker": "unknown", "integrity": "unknown"}
-    except Exception:
-        return JSONResponse(status_code=503, content={"error": {"code": "VALIDATION", "message": "Database unavailable."}})
+        heartbeat = db.get(WorkerHeartbeat, "queue")
+        heartbeat_ttl = timedelta(seconds=max(10, get_settings().worker_lease_seconds))
+        if heartbeat is not None and utc_now() - heartbeat.last_seen_at <= heartbeat_ttl:
+            worker_status = "ok"
+    except SQLAlchemyError:
+        db.rollback()
+        database_status = "unavailable"
+
+    if database_status == "ok":
+        if get_settings().integrity_mode == "fake":
+            integrity_status = "ok"
+        else:
+            try:
+                response = httpx.get(
+                    f"{get_settings().integrity_url.rstrip('/')}/health",
+                    timeout=2,
+                )
+                response.raise_for_status()
+                integrity = response.json()
+                if (
+                    isinstance(integrity, dict)
+                    and integrity.get("status") == "ok"
+                    and integrity.get("judge0") == "ok"
+                    and integrity.get("ai") == "ok"
+                ):
+                    integrity_status = "ok"
+            except (httpx.HTTPError, ValueError):
+                integrity_status = "unavailable"
+
+    healthy = all(
+        status == "ok"
+        for status in (database_status, worker_status, integrity_status)
+    )
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        content={
+            "status": "ok" if healthy else "degraded",
+            "database": database_status,
+            "worker": worker_status,
+            "integrity": integrity_status,
+        },
+    )
+
+
+def _login_attempt_count(db: Session, client_key: str, now) -> int:
+    cutoff = now - timedelta(minutes=1)
+    db.execute(
+        delete(LoginThrottle).where(
+            LoginThrottle.window_started_at < now - timedelta(hours=24)
+        )
+    )
+    statement = (
+        pg_insert(LoginThrottle)
+        .values(client_key=client_key, window_started_at=now, attempts=1)
+        .on_conflict_do_update(
+            index_elements=[LoginThrottle.client_key],
+            set_={
+                "window_started_at": case(
+                    (LoginThrottle.window_started_at <= cutoff, now),
+                    else_=LoginThrottle.window_started_at,
+                ),
+                "attempts": case(
+                    (LoginThrottle.window_started_at <= cutoff, 1),
+                    else_=LoginThrottle.attempts + 1,
+                ),
+            },
+        )
+        .returning(LoginThrottle.attempts)
+    )
+    attempts = db.scalar(statement)
+    db.commit()
+    return attempts or 0
+
+
+def _allow_run(db: Session, user: User, now) -> bool:
+    statement = (
+        pg_insert(RunThrottle)
+        .values(
+            id=f"throttle_{uuid.uuid4().hex}",
+            user_id=user.id,
+            last_run_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[RunThrottle.user_id],
+            set_={"last_run_at": now},
+            where=RunThrottle.last_run_at <= now - timedelta(seconds=3),
+        )
+        .returning(RunThrottle.user_id)
+    )
+    allowed = db.scalar(statement) is not None
+    db.commit()
+    return allowed
 
 
 @app.post("/api/auth/demo-login")
-def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
+def demo_login(
+    payload: DemoLoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    client_address = request.client.host if request.client is not None else "unknown"
+    client_key = hashlib.sha256(client_address.encode("utf-8")).hexdigest()
+    if _login_attempt_count(db, client_key, utc_now()) > 60:
+        return api_error("WRONG_STATE", "Too many login attempts. Try again later.")
+
     user = db.get(User, payload.userId)
     if user is None:
         return api_error("UNAUTHENTICATED", "This user is not a seeded demo user.")
@@ -160,7 +366,7 @@ def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
 
 @app.get("/api/roles")
 def roles(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    require_type(user, {"student", "employer", "reviewer"})
+    require_type(user, {"student"})
     rows = db.scalars(select(Role).order_by(Role.id)).all()
     return [
         {"id": row.id, "name": row.name, "active": row.active, "attemptsLeft": 2 if user.type == "student" else 0}
@@ -169,8 +375,16 @@ def roles(db: Session = Depends(get_db), user: User = Depends(get_current_user))
 
 
 @app.get("/api/lessons")
-def lessons(roleId: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    rows = db.scalars(select(Lesson).where(Lesson.role_id == roleId).order_by(Lesson.id)).all()
+def lessons(
+    roleId: str | None = Query(default=None, max_length=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_type(user, {"student"})
+    query = select(Lesson)
+    if roleId is not None:
+        query = query.where(Lesson.role_id == roleId)
+    rows = db.scalars(query.order_by(Lesson.id)).all()
     return [
         {"id": row.id, "title": row.title, "body": row.body, "practice": row.practice}
         for row in rows
@@ -178,8 +392,15 @@ def lessons(roleId: str, db: Session = Depends(get_db), user: User = Depends(get
 
 
 @app.post("/api/practice/{practice_id}/run")
-async def practice_run(practice_id: str, payload: PracticeRunRequest, user: User = Depends(get_current_user)):
+async def practice_run(
+    practice_id: PathId,
+    payload: PracticeRunRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     require_type(user, {"student"})
+    if not _allow_run(db, user, utc_now()):
+        return api_error("RUNNER_BUSY", "Please wait before running again.")
     try:
         return await integrity_post("/integrity/practice-run", {"practiceId": practice_id, "code": payload.code})
     except IntegrityUnavailable:
@@ -188,6 +409,7 @@ async def practice_run(practice_id: str, payload: PracticeRunRequest, user: User
 
 @app.get("/api/jobs")
 def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_type(user, {"student"})
     rows = db.scalars(select(Job).order_by(Job.id)).all()
     reply = []
     for row in rows:
@@ -225,7 +447,7 @@ def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
 
 @app.post("/api/jobs/{job_id}/apply")
 def apply_for_job(
-    job_id: str,
+    job_id: PathId,
     payload: ApplyRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -327,7 +549,7 @@ def student_invites(db: Session = Depends(get_db), user: User = Depends(get_curr
 
 @app.post("/api/invites/{invite_id}/respond")
 def respond_to_invite(
-    invite_id: str,
+    invite_id: PathId,
     payload: InviteRespondRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -382,7 +604,7 @@ def employer_jobs(db: Session = Depends(get_db), user: User = Depends(get_curren
 
 @app.get("/api/employer/jobs/{job_id}/candidates")
 def employer_candidates(
-    job_id: str,
+    job_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -427,8 +649,8 @@ def employer_candidates(
 
 @app.get("/api/employer/jobs/{job_id}/candidates/{candidate_code}")
 def employer_blind_report(
-    job_id: str,
-    candidate_code: str,
+    job_id: PathId,
+    candidate_code: CandidatePath,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -541,7 +763,7 @@ def employer_blind_report(
 
 @app.get("/api/employer/jobs/{job_id}/invites")
 def employer_invites(
-    job_id: str,
+    job_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -573,7 +795,7 @@ def employer_invites(
 
 @app.post("/api/employer/jobs/{job_id}/invites")
 def send_invite(
-    job_id: str,
+    job_id: PathId,
     payload: InviteRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -635,7 +857,7 @@ def send_invite(
 
 @app.get("/api/employer/invites/{invite_id}/identity")
 def reveal_identity(
-    invite_id: str,
+    invite_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -668,7 +890,7 @@ def reveal_identity(
 
 @app.post("/api/employer/invites/{invite_id}/outcome")
 def record_invite_outcome(
-    invite_id: str,
+    invite_id: PathId,
     payload: OutcomeRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -704,7 +926,7 @@ def record_invite_outcome(
 
 @app.get("/api/employer/jobs/{job_id}/comparison")
 def employer_comparison(
-    job_id: str,
+    job_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -955,14 +1177,14 @@ def create_attempt(payload: AttemptCreateRequest, db: Session = Depends(get_db),
 
 
 @app.get("/api/attempts/{attempt_id}")
-def get_attempt(attempt_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_attempt(attempt_id: PathId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
     attempt = owned_attempt(db, attempt_id, user)
     return attempt_reply(db, attempt)
 
 
 @app.put("/api/attempts/{attempt_id}/draft")
-def save_draft(attempt_id: str, payload: DraftRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def save_draft(attempt_id: PathId, payload: DraftRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
     attempt = owned_attempt(db, attempt_id, user)
     if attempt.status != "in_progress":
@@ -1000,7 +1222,7 @@ def save_draft(attempt_id: str, payload: DraftRequest, db: Session = Depends(get
 
 
 @app.post("/api/attempts/{attempt_id}/run")
-async def run_attempt(attempt_id: str, payload: RunRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+async def run_attempt(attempt_id: PathId, payload: RunRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
     attempt = owned_attempt(db, attempt_id, user)
     if attempt.status != "in_progress":
@@ -1021,14 +1243,8 @@ async def run_attempt(attempt_id: str, payload: RunRequest, db: Session = Depend
         return api_error("WRONG_STATE", "The question is not in the current level.")
 
     now = utc_now()
-    throttle = db.scalar(select(RunThrottle).where(RunThrottle.user_id == user.id))
-    if throttle is not None and now - throttle.last_run_at < timedelta(seconds=3):
+    if not _allow_run(db, user, now):
         return api_error("RUNNER_BUSY", "Please wait before running again.")
-    if throttle is None:
-        db.add(RunThrottle(id=f"throttle_{uuid.uuid4().hex}", user_id=user.id, last_run_at=now))
-    else:
-        throttle.last_run_at = now
-    db.commit()
 
     private = level.private
     try:
@@ -1044,8 +1260,8 @@ async def run_attempt(attempt_id: str, payload: RunRequest, db: Session = Depend
 
 @app.post("/api/attempts/{attempt_id}/levels/{level_number}/submit")
 def submit_level(
-    attempt_id: str,
-    level_number: int,
+    attempt_id: PathId,
+    level_number: LevelNumberPath,
     payload: LevelSubmitRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1340,7 +1556,7 @@ def close_expired_task(attempt_id: str) -> None:
 
 
 @app.get("/api/attempts/{attempt_id}/viva")
-def get_viva(attempt_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_viva(attempt_id: PathId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
     attempt = owned_attempt(db, attempt_id, user)
     viva = db.scalar(select(Viva).where(Viva.attempt_id == attempt_id).with_for_update())
@@ -1362,7 +1578,7 @@ def get_viva(attempt_id: str, db: Session = Depends(get_db), user: User = Depend
 
 @app.post("/api/attempts/{attempt_id}/viva/answers")
 def save_viva_answer(
-    attempt_id: str,
+    attempt_id: PathId,
     payload: VivaAnswerRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1433,7 +1649,7 @@ def _viva_change_state(db: Session, attempt: Attempt, viva: Viva | None) -> tupl
 
 @app.post("/api/attempts/{attempt_id}/viva/run")
 async def run_viva_change(
-    attempt_id: str,
+    attempt_id: PathId,
     payload: VivaRunRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1449,14 +1665,8 @@ async def run_viva_change(
         return api_error("WRONG_STATE", "The viva change task is unavailable.")
 
     now = utc_now()
-    throttle = db.scalar(select(RunThrottle).where(RunThrottle.user_id == user.id).with_for_update())
-    if throttle is not None and now - throttle.last_run_at < timedelta(seconds=3):
+    if not _allow_run(db, user, now):
         return api_error("RUNNER_BUSY", "Please wait before running again.")
-    if throttle is None:
-        db.add(RunThrottle(id=f"throttle_{uuid.uuid4().hex}", user_id=user.id, last_run_at=now))
-    else:
-        throttle.last_run_at = now
-    db.commit()
     try:
         return await integrity_post(
             "/integrity/run",
@@ -1468,7 +1678,7 @@ async def run_viva_change(
 
 @app.post("/api/attempts/{attempt_id}/viva/change")
 def submit_viva_change(
-    attempt_id: str,
+    attempt_id: PathId,
     payload: VivaChangeRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1493,7 +1703,7 @@ def submit_viva_change(
 
 @app.post("/api/attempts/{attempt_id}/viva/realtime-token")
 def viva_realtime_token(
-    attempt_id: str,
+    attempt_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1521,7 +1731,7 @@ def viva_realtime_token(
 
 
 @app.get("/api/attempts/{attempt_id}/result")
-def get_result(attempt_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_result(attempt_id: PathId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
     attempt = owned_attempt(db, attempt_id, user)
     if attempt.status == "viva":
@@ -1706,7 +1916,7 @@ def evaluate_attempt_task(attempt_id: str) -> None:
 
 @app.post("/api/attempts/{attempt_id}/events")
 def intake_events(
-    attempt_id: str,
+    attempt_id: PathId,
     payload: EventBatchRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1762,7 +1972,7 @@ def _sanitize_jpeg(content: bytes) -> bytes:
 
 @app.post("/api/attempts/{attempt_id}/events/{client_id}/snapshot")
 async def upload_snapshot(
-    attempt_id: str,
+    attempt_id: PathId,
     client_id: uuid.UUID,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -1956,7 +2166,7 @@ def _review_detail(db: Session, review: Review) -> dict:
 
 @app.get("/api/reviews")
 def list_reviews(
-    status: str | None = None,
+    status: Literal["pending"] | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1990,7 +2200,7 @@ def list_reviews(
 
 @app.get("/api/reviews/{review_id}")
 def get_review(
-    review_id: str,
+    review_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2003,8 +2213,8 @@ def get_review(
 
 @app.get("/api/reviews/{review_id}/snapshots/{snapshot_id}")
 def get_review_snapshot(
-    review_id: str,
-    snapshot_id: str,
+    review_id: PathId,
+    snapshot_id: PathId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2029,7 +2239,7 @@ def get_review_snapshot(
 
 @app.post("/api/reviews/{review_id}/decision")
 def decide_review(
-    review_id: str,
+    review_id: PathId,
     payload: ReviewDecisionRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),

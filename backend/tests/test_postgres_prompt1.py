@@ -2,12 +2,12 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import get_db
 from app.main import app
-from app.models import Base as AppBase
+from app.models import Base as AppBase, LoginThrottle
 from app.seed import seed_demo
 
 
@@ -27,6 +27,8 @@ def postgres_db():
     AppBase.metadata.create_all(engine)
     session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     db = session()
+    db.execute(delete(LoginThrottle))
+    db.commit()
     yield db
     db.close()
     with engine.begin() as connection:

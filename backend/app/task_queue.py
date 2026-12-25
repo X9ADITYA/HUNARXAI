@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.clock import utc_now
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Attempt, Invite, TasksQueue
+from app.models import Attempt, Invite, TasksQueue, WorkerHeartbeat
 
 
 def enqueue_task(db: Session, task_type: str, payload: dict[str, Any], task_id: str) -> None:
@@ -53,6 +53,25 @@ def enqueue_due_tasks() -> None:
 
         minute = now.strftime("%Y%m%d%H%M")
         enqueue_task(db, "expire_invites", {}, f"expire-invites-{minute}")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def record_worker_heartbeat() -> None:
+    db = SessionLocal()
+    try:
+        db.execute(
+            pg_insert(WorkerHeartbeat)
+            .values(id="queue", last_seen_at=utc_now())
+            .on_conflict_do_update(
+                index_elements=[WorkerHeartbeat.id],
+                set_={"last_seen_at": utc_now()},
+            )
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -138,6 +157,7 @@ def fail_task(task_id: str, attempts: int, error_name: str) -> None:
 
 
 def process_one_task() -> bool:
+    record_worker_heartbeat()
     enqueue_due_tasks()
     task = claim_task()
     if task is None:

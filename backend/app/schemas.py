@@ -10,7 +10,7 @@ def camel_model() -> ConfigDict:
 
 class DemoLoginRequest(BaseModel):
     model_config = camel_model()
-    userId: str
+    userId: str = Field(min_length=1, max_length=100)
 
 
 class PracticeRunRequest(BaseModel):
@@ -20,34 +20,43 @@ class PracticeRunRequest(BaseModel):
 
 class AttemptCreateRequest(BaseModel):
     model_config = camel_model()
-    roleId: str
+    roleId: str = Field(min_length=1, max_length=100)
     lang: str = Field(pattern="^(hi|en)$")
     consent: bool
 
 
 class DraftRequest(BaseModel):
     model_config = camel_model()
-    questionId: str
+    questionId: str = Field(min_length=1, max_length=100)
     value: str = Field(max_length=20000)
     revision: int = Field(ge=0)
 
 
 class RunRequest(BaseModel):
     model_config = camel_model()
-    questionId: str
+    questionId: str = Field(min_length=1, max_length=100)
     code: str = Field(max_length=20000)
 
 
 class LevelSubmitRequest(BaseModel):
     model_config = camel_model()
     clientId: UUID
-    answers: dict[str, str]
+    answers: dict[str, str] = Field(max_length=10)
+
+    @model_validator(mode="after")
+    def validate_answers(self):
+        if any(
+            not question_id or len(question_id) > 100 or len(value) > 20000
+            for question_id, value in self.answers.items()
+        ):
+            raise ValueError("Answers exceed the allowed size.")
+        return self
 
 
 class VivaAnswerRequest(BaseModel):
     model_config = camel_model()
     clientId: UUID
-    questionId: str
+    questionId: str = Field(min_length=1, max_length=100)
     text: str = Field(max_length=20000)
     mode: Literal["text", "voice"]
 
@@ -104,6 +113,12 @@ class EventInput(BaseModel):
             if value_type is int
         ):
             raise ValueError("Event detail values must not be negative.")
+        if any(
+            len(self.details[key]) > 200
+            for key, value_type in expected.items()
+            if value_type is str
+        ):
+            raise ValueError("Event detail text is too long.")
         return self
 
 
@@ -114,12 +129,12 @@ class EventBatchRequest(BaseModel):
 
 class ApplyRequest(BaseModel):
     model_config = camel_model()
-    attemptId: str
+    attemptId: str = Field(min_length=1, max_length=100)
 
 
 class InviteRequest(BaseModel):
     model_config = camel_model()
-    candidateCode: str
+    candidateCode: str = Field(min_length=1, max_length=20)
 
 
 class InviteRespondRequest(BaseModel):
@@ -130,13 +145,13 @@ class InviteRespondRequest(BaseModel):
 class OutcomeRequest(BaseModel):
     model_config = camel_model()
     outcome: Literal["interviewed", "not_interviewed"]
-    reason: str = ""
+    reason: str = Field(default="", max_length=1000)
 
 
 class ReviewDecisionRequest(BaseModel):
     model_config = camel_model()
     decision: Literal["clear", "retest", "reject"]
-    reason: str = Field(min_length=20)
+    reason: str = Field(min_length=20, max_length=2000)
 
     @model_validator(mode="after")
     def validate_reason(self):

@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 import jwt
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,6 +10,8 @@ from app.config import get_settings
 from app.models import User
 from app.clock import utc_now
 from app.db import get_db
+
+bearer_auth = HTTPBearer(scheme_name="bearerAuth", auto_error=False)
 
 
 def create_token(user: User) -> str:
@@ -25,14 +28,14 @@ def create_token(user: User) -> str:
 
 
 def get_current_user(
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_auth),
     db: Session = Depends(get_db),
 ) -> User:
-    if not authorization or not authorization.startswith("Bearer "):
+    if credentials is None:
         raise HTTPException(status_code=401, detail="UNAUTHENTICATED")
     try:
         payload = jwt.decode(
-            authorization.removeprefix("Bearer "),
+            credentials.credentials,
             get_settings().jwt_secret,
             algorithms=["HS256"],
         )
