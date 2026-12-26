@@ -84,6 +84,10 @@ components:
         reason: { $ref: '#/components/schemas/LocalizedText' }
         inviteStatus: { type: string, nullable: true, enum: [pending, accepted, declined, expired, null] }
   responses:
+    Error:
+      description: 'Any error. 403 FORBIDDEN or IDENTITY_LOCKED, 404 NOT_FOUND, 409 NO_ATTEMPTS_LEFT, WRONG_STATE, NOT_PASSED or INVITE_EXPIRED, 422 VALIDATION, 503 RUNNER_BUSY'
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/Error' } }
     Unauthorized:
       description: Authentication error
       content:
@@ -92,6 +96,1950 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/peer/sessions/{id}/video/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's own video (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          video/webm:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/rooms:
+    post:
+      summary: Open a room that starts when a friend joins (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - pace
+              - consent
+              - lang
+              properties:
+                track:
+                  type: string
+                  enum:
+                  - web
+                  - python
+                  - data
+                pace:
+                  type: string
+                  enum:
+                  - full
+                  - quick
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/rooms/join:
+    post:
+      summary: Join or come back to a friend's room by its code (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - consent
+              - lang
+              properties:
+                code:
+                  type: string
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/next:
+    post:
+      summary: In a friends' room, go on early or end the test (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phase
+              properties:
+                phase:
+                  type: integer
+                end:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - moved
+                properties:
+                  moved:
+                    type: boolean
+  /api/peer/sessions/{id}/trace/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's mouse moves and highlights, gzipped JSON (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/sessions/{id}/board/{candidateCode}:
+    get:
+      summary: The shared board of a pair, to play again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - parts
+                properties:
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/results:
+    get:
+      summary: Every test of the signed-in student with its score
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - liveTests
+                - discussions
+                - analysis
+                properties:
+                  analysis:
+                    description: The AI scoring over all tests, or null before the first one
+                    nullable: true
+                    type: object
+                    additionalProperties: true
+                  liveTests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  discussions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/results/live-tests/{id}/ask-review:
+    post:
+      summary: Ask a person to look at an own test that was not passed. Once for each test
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The score stays as it is
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, reviewStatus]
+                properties:
+                  id:
+                    type: string
+                  reviewStatus:
+                    type: string
+                    enum: [requested]
+  /api/results/live-tests/{id}/recording:
+    get:
+      summary: Recording of a live test (the student who took it)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/results/live-tests/{id}/replay:
+    get:
+      summary: Mouse, answers and typing of a live test (the student who took it)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, steps, events]
+                properties:
+                  code:
+                    type: string
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, prompt]
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [point, edit, oral]
+                        prompt:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  events:
+                    description: In order of time. `t` is milliseconds since the test began. Which other fields are there depends on `type`.
+                    type: array
+                    items:
+                      type: object
+                      required: [t, type]
+                      properties:
+                        t:
+                          type: number
+                        type:
+                          type: string
+                      additionalProperties: true
+  /api/hiring/notifications:
+    get:
+      summary: New applications to the employer's jobs, by candidate code (employer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - unseen
+                - items
+                properties:
+                  unseen:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - jobId
+                      - jobTitle
+                      - candidateCode
+                      - at
+                      - seen
+                      properties:
+                        id:
+                          type: string
+                        jobId:
+                          type: string
+                        jobTitle:
+                          type: string
+                        candidateCode:
+                          type: string
+                        at:
+                          type: string
+                        seen:
+                          type: boolean
+  /api/hiring/notifications/seen:
+    post:
+      summary: Mark all applications as seen (employer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - unseen
+                properties:
+                  unseen:
+                    type: integer
+  /api/admin/students/{candidateCode}/analysis:
+    post:
+      summary: Score a student and write an AI analysis of the results (reviewer)
+      parameters:
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - score
+                - at
+                - aiReviewed
+                - summary
+                - strengths
+                - toPractise
+                - basedOn
+                properties:
+                  score:
+                    type: integer
+                    nullable: true
+                  at:
+                    type: string
+                  aiReviewed:
+                    type: boolean
+                  summary:
+                    type: string
+                  strengths:
+                    type: array
+                    items:
+                      type: string
+                  toPractise:
+                    type: array
+                    items:
+                      type: string
+                  basedOn:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/peer/video/{videoId}:
+    get:
+      summary: One piece of video (reviewer)
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/admin/students:
+    get:
+      summary: All students by code, with counts (reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - students
+                properties:
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/admin/students/{candidateCode}:
+    get:
+      summary: One student's tests, scores and recordings (reviewer)
+      parameters:
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - candidateCode
+                - attempts
+                - liveTests
+                - peer
+                properties:
+                  candidateCode:
+                    type: string
+                  attempts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  liveTests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  peer:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/admin/live-tests/{id}/recording:
+    get:
+      summary: Recording of a live test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/admin/live-tests/{id}/replay:
+    get:
+      summary: Mouse, answers and typing of a live test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, steps, events]
+                properties:
+                  code:
+                    type: string
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, prompt]
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [point, edit, oral]
+                        prompt:
+                          type: object
+                          additionalProperties:
+                            type: string
+                  events:
+                    description: In order of time. `t` is milliseconds since the test began. Which other fields are there depends on `type`.
+                    type: array
+                    items:
+                      type: object
+                      required: [t, type]
+                      properties:
+                        t:
+                          type: number
+                        type:
+                          type: string
+                      additionalProperties: true
+  /api/admin/live-tests/{id}/recheck:
+    post:
+      summary: Run the automatic check again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - status
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+  /api/admin/peer-sessions/{id}/students/{candidateCode}/recheck:
+    post:
+      summary: Make a peer teaching report again (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+  /api/peer/sessions:
+    get:
+      summary: Upcoming peer teaching sessions (student, reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - serverNow
+                - sessions
+                properties:
+                  serverNow:
+                    type: string
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+    post:
+      summary: Add a session (reviewer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - startsAt
+              - pace
+              properties:
+                track:
+                  type: string
+                  enum:
+                  - web
+                  - python
+                  - data
+                startsAt:
+                  type: string
+                  format: date-time
+                pace:
+                  type: string
+                  enum:
+                  - full
+                  - quick
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/join:
+    post:
+      summary: Book a place (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - consent
+              - lang
+              properties:
+                consent:
+                  type: boolean
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/leave:
+    post:
+      summary: Give up a place before the start (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/room:
+    post:
+      summary: Room state; also shows the student is present (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - after
+              properties:
+                after:
+                  type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/peer/sessions/{id}/signals:
+    post:
+      summary: Call set-up message to the current partner (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - data
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - hello
+                  - offer
+                  - answer
+                  - bye
+                data:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                properties:
+                  id:
+                    type: integer
+  /api/peer/sessions/{id}/audio/{phase}/{seq}:
+    put:
+      summary: Save one piece of the student's own audio (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: phase
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          audio/webm:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phase
+                - seq
+                properties:
+                  phase:
+                    type: integer
+                  seq:
+                    type: integer
+  /api/peer/sessions/{id}/report:
+    get:
+      summary: Own report (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - report
+                properties:
+                  status:
+                    type: string
+                  report:
+                    type: object
+                    additionalProperties: true
+                    nullable: true
+  /api/peer/sessions/{id}/reports:
+    get:
+      summary: Everyone's reports, transcripts and audio (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                - students
+                properties:
+                  session:
+                    type: object
+                    additionalProperties: true
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/peer/audio/{audioId}:
+    get:
+      summary: One piece of audio (reviewer)
+      parameters:
+      - name: audioId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+  /api/live-tests/{id}/hear:
+    post:
+      summary: Write down one sentence for the microphone check (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                properties:
+                  text:
+                    type: string
+  /api/hiring/tests:
+    get:
+      summary: Live tests a job can require
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - tests
+                - passMark
+                properties:
+                  tests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  passMark:
+                    type: integer
+  /api/hiring/badges:
+    get:
+      summary: Every badge a job can ask for, and where a student stands on each
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - badges
+                properties:
+                  badges:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - kind
+                      - title
+                      - about
+                      properties:
+                        id:
+                          type: string
+                        kind:
+                          type: string
+                          enum:
+                          - skill
+                          - count
+                          - discussion
+                        skill:
+                          type: string
+                        level:
+                          type: integer
+                        count:
+                          type: integer
+                        title:
+                          type: object
+                          additionalProperties: true
+                        about:
+                          type: object
+                          additionalProperties: true
+                  states:
+                    type: object
+                    additionalProperties: true
+  /api/hiring/suggest:
+    post:
+      summary: Suggest badges for a job (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - badges
+                - why
+                - source
+                properties:
+                  badges:
+                    type: array
+                    items:
+                      type: string
+                  why:
+                    type: string
+                  source:
+                    type: string
+  /api/hiring/jobs:
+    get:
+      summary: Own jobs (employer), or open jobs and my progress (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - title
+                  - company
+                  - description
+                  - badges
+                  - location
+                  - workType
+                  - pay
+                  - open
+                  properties:
+                    id:
+                      type: string
+                    title:
+                      type: string
+                    company:
+                      type: string
+                    description:
+                      type: string
+                    badges:
+                      type: array
+                      items:
+                        type: string
+                    location:
+                      type: string
+                    workType:
+                      type: string
+                      enum:
+                      - full_time
+                      - part_time
+                      - internship
+                      - contract
+                    pay:
+                      type: string
+                    open:
+                      type: boolean
+                    applicants:
+                      type: integer
+                    states:
+                      type: object
+                      additionalProperties: true
+                    applied:
+                      type: boolean
+                    canApply:
+                      type: boolean
+    post:
+      summary: Create a job that asks for badges (employer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - company
+              - badges
+              properties:
+                title:
+                  type: string
+                company:
+                  type: string
+                badges:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type: string
+                location:
+                  type: string
+                workType:
+                  type: string
+                  enum:
+                  - full_time
+                  - part_time
+                  - internship
+                  - contract
+                pay:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - title
+                - company
+                - description
+                - badges
+                - location
+                - workType
+                - pay
+                - open
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                  company:
+                    type: string
+                  description:
+                    type: string
+                  badges:
+                    type: array
+                    items:
+                      type: string
+                  location:
+                    type: string
+                  workType:
+                    type: string
+                    enum:
+                    - full_time
+                    - part_time
+                    - internship
+                    - contract
+                  pay:
+                    type: string
+                  open:
+                    type: boolean
+  /api/hiring/jobs/{id}/status:
+    post:
+      summary: Close or reopen a job (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - open
+              properties:
+                open:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - title
+                - company
+                - description
+                - badges
+                - location
+                - workType
+                - pay
+                - open
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                  company:
+                    type: string
+                  description:
+                    type: string
+                  badges:
+                    type: array
+                    items:
+                      type: string
+                  location:
+                    type: string
+                  workType:
+                    type: string
+                    enum:
+                    - full_time
+                    - part_time
+                    - internship
+                    - contract
+                  pay:
+                    type: string
+                  open:
+                    type: boolean
+  /api/hiring/jobs/{id}/apply:
+    post:
+      summary: Apply with earned badges (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - applicationId
+                properties:
+                  applicationId:
+                    type: string
+  /api/hiring/jobs/{id}/applicants:
+    get:
+      summary: Anonymous applicants (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - candidateCode
+                  - badges
+                  - results
+                  - integrity
+                  - stage
+                  - note
+                  - hasResume
+                  - inviteStatus
+                  - inviteId
+                  properties:
+                    candidateCode:
+                      type: string
+                    badges:
+                      type: array
+                      items:
+                        type: string
+                    results:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    integrity:
+                      type: string
+                    stage:
+                      type: string
+                      enum:
+                      - new
+                      - shortlisted
+                      - passed_over
+                    note:
+                      type: string
+                    hasResume:
+                      type: boolean
+                    inviteStatus:
+                      type: string
+                      nullable: true
+                    inviteId:
+                      type: string
+                      nullable: true
+  /api/hiring/jobs/{id}/applicants/{candidateCode}:
+    post:
+      summary: Shortlist or pass over a candidate, with a private note (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: candidateCode
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - stage
+              properties:
+                stage:
+                  type: string
+                  enum:
+                  - new
+                  - shortlisted
+                  - passed_over
+                note:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - candidateCode
+                - stage
+                - note
+                properties:
+                  candidateCode:
+                    type: string
+                  stage:
+                    type: string
+                  note:
+                    type: string
+  /api/hiring/invites/{id}/resume:
+    get:
+      summary: Resume of a candidate who accepted (employer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /api/hiring/profile:
+    get:
+      summary: My contact details (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+    post:
+      summary: Save my contact details (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: string
+                college:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+  /api/hiring/profile/resume:
+    post:
+      summary: Upload my resume, a PDF of at most 2 MB (student)
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+    delete:
+      summary: Delete my resume (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                - phone
+                - college
+                - hasResume
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  phone:
+                    type: string
+                  college:
+                    type: string
+                  hasResume:
+                    type: boolean
+  /api/hiring/reviews:
+    get:
+      summary: Tests waiting for a person (reviewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /api/hiring/reviews/{id}:
+    post:
+      summary: Decide a flagged test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              - note
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - clear
+                  - confirm
+                note:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - status
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+  /api/hiring/reviews/{id}/recording:
+    get:
+      summary: Recording of a flagged test (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+  /api/auth/admin-code:
+    post:
+      summary: Open the admin panel with its code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        default:
+          $ref: '#/components/responses/Error'
+        '200':
+          description: Signed demo login
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - user
+                properties:
+                  token:
+                    type: string
+                  user:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - candidateCode
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        enum:
+                        - student
+                        - employer
+                        - reviewer
+                      candidateCode:
+                        type: string
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/firebase:
+    post:
+      summary: Exchange a Firebase sign-in for our token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - idToken
+              - accountType
+              properties:
+                idToken:
+                  type: string
+                accountType:
+                  type: string
+                  enum:
+                  - student
+                  - employer
+      responses:
+        default:
+          $ref: '#/components/responses/Error'
+        '200':
+          description: Signed demo login
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - user
+                properties:
+                  token:
+                    type: string
+                  user:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - candidateCode
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        enum:
+                        - student
+                        - employer
+                        - reviewer
+                      candidateCode:
+                        type: string
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/live-tests:
+    post:
+      summary: Start a live code test (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lang
+              - consent
+              properties:
+                lang:
+                  type: string
+                  enum:
+                  - en
+                  - hi
+                consent:
+                  type: boolean
+                  enum:
+                  - true
+                testId:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - code
+                - steps
+                properties:
+                  id: &id001
+                    type: string
+                  code: *id001
+                  steps: &id004
+                    type: array
+                    items:
+                      type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/open:
+    post:
+      summary: The answer window opened; server time starts
+      parameters:
+      - &id002
+        name: id
+        in: path
+        required: true
+        schema: *id001
+      - &id003
+        name: stepId
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - seconds
+                properties:
+                  seconds: &id005
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/answer:
+    post:
+      summary: Check one action. The first answer to a point step is final
+      parameters:
+      - *id002
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - target
+              - code
+              - pausedSeconds
+              properties:
+                target: *id001
+                code: *id001
+                pausedSeconds:
+                  type: number
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passed
+                properties:
+                  passed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/steps/{stepId}/speak:
+    post:
+      summary: The spoken answer to one oral question, as a WAV file of at most 25 seconds. The first one counts
+      parameters:
+      - *id002
+      - *id003
+      requestBody:
+        content:
+          audio/wav:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: What was heard, and whether it answers the question
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, heard]
+                properties:
+                  passed:
+                    type: boolean
+                  heard:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/events:
+    post:
+      summary: What happened on screen; each entry has a seq number
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - events
+              properties:
+                events: *id004
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - accepted
+                properties:
+                  accepted: *id005
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/recording/{seq}:
+    put:
+      summary: One piece of the recording
+      parameters:
+      - *id002
+      - name: seq
+        in: path
+        required: true
+        schema: *id005
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - seq
+                properties:
+                  seq: *id005
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/finish:
+    post:
+      summary: Close the test and get the results
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - chunks
+              properties:
+                chunks: *id005
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - results
+                - recording
+                properties:
+                  results: *id004
+                  recording:
+                    type: object
+                    required:
+                    - bytes
+                    - missing
+                    properties:
+                      bytes: *id005
+                      missing:
+                        type: integer
+                        nullable: true
+        default:
+          $ref: '#/components/responses/Error'
+  /api/live-tests/{id}/voice-token:
+    post:
+      summary: One-use token for voice help
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - model
+                - expiresAt
+                properties:
+                  token: *id001
+                  model: *id001
+                  expiresAt: *id001
+        default:
+          $ref: '#/components/responses/Error'
   /api/auth/demo-login:
     post:
       security: []
@@ -105,6 +2053,7 @@ paths:
               properties:
                 userId: { type: string }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Signed demo login
           content:
@@ -125,6 +2074,7 @@ paths:
   /api/roles:
     get:
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Roles
           content:
@@ -146,6 +2096,7 @@ paths:
           name: roleId
           schema: { type: string }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Lessons
           content:
@@ -170,10 +2121,12 @@ paths:
               properties:
                 code: { type: string, maxLength: 20000 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Practice run, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
   /api/jobs:
     get:
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Jobs
           content:
@@ -207,6 +2160,7 @@ paths:
               properties:
                 attemptId: { type: string }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Application
           content:
@@ -230,12 +2184,14 @@ paths:
                 lang: { type: string, enum: [hi, en] }
                 consent: { type: boolean, enum: [true] }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
   /api/attempts/{id}:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
   /api/attempts/{id}/draft:
     put:
@@ -253,6 +2209,7 @@ paths:
                 value: { type: string, maxLength: 20000 }
                 revision: { type: integer, minimum: 0 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Stored revision
           content:
@@ -277,6 +2234,7 @@ paths:
                 questionId: { type: string }
                 code: { type: string, maxLength: 20000 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Run result, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
   /api/attempts/{id}/levels/{n}/submit:
     post:
@@ -294,6 +2252,7 @@ paths:
                 clientId: { type: string, format: uuid }
                 answers: { type: object, additionalProperties: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
   /api/attempts/{id}/events:
     post:
@@ -312,6 +2271,7 @@ paths:
                   maxItems: 50
                   items: { type: object, additionalProperties: true }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Accepted event ids
           content:
@@ -336,6 +2296,7 @@ paths:
               properties:
                 file: { type: string, format: binary }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Snapshot
           content:
@@ -350,12 +2311,14 @@ paths:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
   /api/attempts/{id}/viva:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Viva
           content:
@@ -385,6 +2348,7 @@ paths:
                 text: { type: string, maxLength: 20000 }
                 mode: { type: string, enum: [text, voice] }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Viva, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/attempts/{id}/viva/run:
     post:
@@ -400,6 +2364,7 @@ paths:
               properties:
                 code: { type: string, maxLength: 20000 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Run result, content: { application/json: { schema: { $ref: '#/components/schemas/RunResult' } } } }
   /api/attempts/{id}/viva/change:
     post:
@@ -416,12 +2381,14 @@ paths:
                 clientId: { type: string, format: uuid }
                 code: { type: string, maxLength: 20000 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Attempt' } } } }
   /api/attempts/{id}/viva/realtime-token:
     post:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Realtime token
           content:
@@ -437,6 +2404,7 @@ paths:
   /api/invites:
     get:
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200':
           description: Student invites
           content:
@@ -458,16 +2426,19 @@ paths:
               properties:
                 decision: { type: string, enum: [accept, decline] }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/employer/jobs:
     get:
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Employer jobs, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
   /api/employer/jobs/{id}/candidates:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Blind cards, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BlindCard' } } } } }
   /api/employer/jobs/{id}/candidates/{candidateCode}:
     get:
@@ -475,12 +2446,14 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string } }
         - { in: path, name: candidateCode, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Blind report, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/employer/jobs/{id}/invites:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Employer invites, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
     post:
       parameters:
@@ -495,12 +2468,14 @@ paths:
               properties:
                 candidateCode: { type: string }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Employer invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/employer/invites/{id}/identity:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Identity, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/employer/invites/{id}/outcome:
     post:
@@ -517,12 +2492,14 @@ paths:
                 outcome: { type: string, enum: [interviewed, not_interviewed] }
                 reason: { type: string }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Employer invite, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/employer/jobs/{id}/comparison:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Comparison, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/reviews:
     get:
@@ -531,12 +2508,14 @@ paths:
           name: status
           schema: { type: string, enum: [pending] }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Reviews, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
   /api/reviews/{id}:
     get:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Review detail, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
   /api/reviews/{id}/snapshots/{snapshotId}:
     get:
@@ -544,6 +2523,7 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string } }
         - { in: path, name: snapshotId, required: true, schema: { type: string } }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: JPEG snapshot, content: { image/jpeg: { schema: { type: string, format: binary } } } }
   /api/reviews/{id}/decision:
     post:
@@ -560,4 +2540,5 @@ paths:
                 decision: { type: string, enum: [clear, retest, reject] }
                 reason: { type: string, minLength: 20 }
       responses:
+        default: { $ref: '#/components/responses/Error' }
         '200': { description: Review detail, content: { application/json: { schema: { type: object, additionalProperties: true } } } }

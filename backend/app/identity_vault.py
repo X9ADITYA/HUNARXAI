@@ -2,7 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 import re
 
-from app.identity_models import Person
+from app.clock import utc_now
+from app.identity_models import Person, Resume
 
 
 def get_person(db: Session, candidate_code: str) -> Person | None:
@@ -74,3 +75,49 @@ def seed_people(db: Session, people: list[tuple]) -> None:
                     resume_keywords=keywords,
                 )
             )
+
+
+def register_person(db: Session, user_id: str, candidate_code: str, name: str, email: str) -> None:
+    """A new student who signed up. College details are unknown until they add them."""
+    db.add(
+        Person(
+            id=user_id, candidate_code=candidate_code, email=email[:200],
+            name=(name or email.split("@")[0])[:200],
+            phone="", college="", college_tier=3, marks=0, resume_keywords="",
+        )
+    )
+
+
+def contact_details(db: Session, user_id: str) -> dict[str, str | bool] | None:
+    """What a student has filled in about themselves, for that student only."""
+    person = db.get(Person, user_id)
+    if person is None:
+        return None
+    return {"name": person.name, "email": person.email, "phone": person.phone,
+            "college": person.college, "hasResume": has_resume(db, person.candidate_code)}
+
+
+def save_contact_details(db: Session, user_id: str, name: str, phone: str, college: str) -> None:
+    person = db.get(Person, user_id)
+    if person is not None:
+        person.name, person.phone, person.college = name, phone, college
+
+
+def save_resume(db: Session, user_id: str, content: bytes | None) -> None:
+    """Replaces the stored resume; None deletes it."""
+    resume = db.get(Resume, user_id)
+    if content is None:
+        if resume is not None:
+            db.delete(resume)
+    elif resume is None:
+        db.add(Resume(person_id=user_id, content=content, uploaded_at=utc_now()))
+    else:
+        resume.content, resume.uploaded_at = content, utc_now()
+
+
+def has_resume(db: Session, candidate_code: str) -> bool:
+    return db.scalar(select(Resume.person_id).join(Person).where(Person.candidate_code == candidate_code)) is not None
+
+
+def resume_file(db: Session, candidate_code: str) -> bytes | None:
+    return db.scalar(select(Resume.content).join(Person).where(Person.candidate_code == candidate_code))

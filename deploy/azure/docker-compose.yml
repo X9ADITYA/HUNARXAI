@@ -1,0 +1,65 @@
+# The HunarX servers on one Azure VM. The website itself stays on Firebase.
+# Only Caddy is reachable from the internet.
+name: hunarx
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [backend]
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: deploy/backend.Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://hunarx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/hunarx
+      INTEGRITY_URL: http://integrity:8100
+    volumes:
+      - uploads:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      integrity:
+        condition: service_started
+
+  integrity:
+    build:
+      context: ../..
+      dockerfile: deploy/integrity.Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      # Never true online: it would run students' code on this machine.
+      LOCAL_RUNNER: "false"
+    # For Judge0 on the same VM (JUDGE0_URL=http://host.docker.internal:2358).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hunarx
+      POSTGRES_DB: hunarx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U hunarx"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  db_data:
+  uploads:
+  caddy_data:

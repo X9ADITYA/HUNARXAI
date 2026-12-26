@@ -1,0 +1,4 @@
+# Gets and renews the HTTPS certificate by itself.
+{$SITE_ADDRESS} {
+	reverse_proxy backend:8000
+}

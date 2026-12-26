@@ -1,8 +1,19 @@
-import React, { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { firebaseReady } from '../auth/firebase';
+import { detour } from '../auth/gate';
+import { loadSession } from '../auth/session';
 
 const ExistingStudentApp = lazy(() => import('../App.jsx'));
 const RoutePlaceholder = lazy(() => import('./RoutePlaceholder.jsx'));
+const LoginPage = lazy(() => import('../auth/LoginPage.jsx'));
+const LiveTestPage = lazy(() => import('../test-lab/LiveTestPage.jsx'));
+const EmployerPage = lazy(() => import('../hiring/EmployerPage.jsx'));
+const ReviewerPage = lazy(() => import('../hiring/ReviewerPage.jsx'));
+const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
+const QuickTry = import.meta.env.DEV ? lazy(() => import('../peer/QuickTry.jsx')) : null;
+const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
+const AdminPage = lazy(() => import('../admin/AdminPage.jsx'));
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false };
@@ -40,13 +51,20 @@ function RouteFrame({ children }) {
   return <RouteErrorBoundary key={pathname}>{children}</RouteErrorBoundary>;
 }
 
-function pageElement(title, ComponentToRender = RoutePlaceholder, props = {}) {
+/** Login first. Checked when the address changes, never in the middle of a test. */
+function Gate({ children }) {
+  const { pathname, search } = useLocation();
+  const instead = useMemo(() => (firebaseReady ? detour(pathname, search, loadSession()) : null), [pathname]);
+  return instead ? <Navigate to={instead} replace /> : children;
+}
+
+function pageElement(title, ComponentToRender = RoutePlaceholder, props = {}, Frame = RouteFrame) {
   return (
-    <RouteFrame>
+    <Frame>
       <Suspense fallback={<div className="p-8 text-center" role="status">Loading…</div>}>
         <ComponentToRender title={title} {...props} />
       </Suspense>
-    </RouteFrame>
+    </Frame>
   );
 }
 
@@ -59,7 +77,6 @@ const pathTitles = [
   ['/student/attempts/:attemptId/viva', 'Viva'],
   ['/student/attempts/:attemptId/result', 'Test result'],
   ['/student/jobs', 'Jobs'],
-  ['/student/invites', 'Invites'],
   ['/employer', 'Employer jobs'],
   ['/employer/jobs/:jobId', 'Candidates'],
   ['/employer/jobs/:jobId/candidates/:candidateCode', 'Blind candidate report'],
@@ -71,12 +88,21 @@ const pathTitles = [
 
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
-  {
-    path: '/student',
-    element: pageElement('Student home', ExistingStudentApp),
-  },
+  { path: '/student/invites', element: <Navigate to="/student/applications" replace /> },
+  // One app with the menu beside each page (see PAGES in App.jsx). It stays mounted between them.
+  ...['/student', '/student/tests', '/student/jobs', '/student/applications', '/student/learn', '/student/profile', '/student/peer'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
+  { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
+  { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
+  { path: '/login', element: pageElement('Login', LoginPage) },
+  { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
+  // Development only: one person plays both students.
+  ...(import.meta.env.DEV ? [{ path: '/student/peer/try', element: pageElement('Try peer teaching alone', QuickTry) }] : []),
+  { path: '/student/peer/:sessionId', element: pageElement('Peer teaching room', PeerRoom) },
+  // Kept mounted between the list and a student, so the search and the demo account stay.
+  ...['/admin', '/admin/students/:candidateCode'].map((path) => ({ path, element: pageElement('Students', AdminPage, {}, RouteErrorBoundary) })),
+  { path: '/reviewer/peer', element: pageElement('Peer teaching sessions', ReviewerPeer) },
   ...pathTitles
-    .filter(([path]) => path !== '/student')
+    .filter(([path]) => !['/student', '/login', '/student/jobs', '/employer', '/reviewer'].includes(path))
     .map(([path, title]) => ({ path, element: pageElement(title) })),
   { path: '*', element: pageElement('Page not found', RoutePlaceholder, { notFound: true }) },
 ];
@@ -107,7 +133,7 @@ export default function AppRoutes() {
     };
   }, []);
 
-  const onTestOrVivaPage = /^\/student\/attempts\/[^/]+(?:\/viva)?$/.test(
+  const onTestOrVivaPage = /^\/student\/(?:live-test|peer\/[^/]+|attempts\/[^/]+(?:\/viva)?)$/.test(
     location.pathname
   );
 
@@ -125,11 +151,13 @@ export default function AppRoutes() {
           </button>
         </div>
       )}
+      <Gate>
       <Routes>
         {appRoutes.map(({ path, element }) => (
           <Route key={path} path={path} element={element} />
         ))}
       </Routes>
+      </Gate>
     </>
   );
 }
