@@ -1,0 +1,9 @@
+{
+  "prepare": { "en": "Welcome. I am your AI moderator. Read your challenge and plan how you will teach it.", "hi": "वेलकम। मैं आपकी AI मॉडरेटर हूँ। अपना चैलेंज पढ़िए और सोचिए कि इसे कैसे समझाएँगे।" },
+  "teachYou": { "en": "Your turn to teach. Say what goes wrong, why it happens, and how to fix it.", "hi": "अब आपकी बारी है। बताइए कि क्या गलत हो रहा है, क्यों हो रहा है, और कैसे ठीक होगा।" },
+  "teachPartner": { "en": "Your partner is teaching now. Listen, and think of one doubt to ask.", "hi": "अब आपके पार्टनर समझा रहे हैं। ध्यान से सुनिए और एक डाउट सोचिए।" },
+  "doubtsYou": { "en": "Time for doubts. Answer your partner first, then my question.", "hi": "अब डाउट्स का टाइम है। पहले अपने पार्टनर को जवाब दीजिए, फिर मेरे सवाल का।" },
+  "doubtsPartner": { "en": "Now ask your doubts. Point at the code to show what you mean.", "hi": "अब अपने डाउट पूछिए। कोड पर माउस से दिखाइए कि आप क्या पूछ रहे हैं।" },
+  "explain": { "en": "The call is silent now. Tell me in your own words what your partner taught you.", "hi": "अब कॉल की आवाज़ बंद है। अपने शब्दों में मुझे बताइए कि पार्टनर ने क्या समझाया।" },
+  "answer": { "en": "Last step. Here is one question from me. Answer aloud.", "hi": "लास्ट स्टेप। मेरा एक सवाल है। बोलकर जवाब दीजिए।" }
+}

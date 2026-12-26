@@ -16,13 +16,13 @@ export default function RoutePlaceholder({ title, notFound = false }) {
         <p className="mt-3 text-sm text-[#475586]">
           {notFound
             ? 'The page you requested does not exist.'
-            : 'This route is registered. Its feature flow will be added in a later prompt.'}
+            : 'This page is not available.'}
         </p>
         <Link
           className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[#2554E8] px-4 font-bold text-white"
           to="/student"
         >
-          Return to the existing app
+          Go to the home page
         </Link>
       </div>
     </section>

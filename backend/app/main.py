@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 import uuid
 
 import httpx
+import jwt
 import yaml
 from fastapi import (
     Depends,
@@ -38,6 +39,7 @@ from app.auth import create_token, get_current_user
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error, validation_handler
+from app import admin, firebase, hiring, live_test, peer, results
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
@@ -61,14 +63,17 @@ from app.models import (
     Viva,
     VivaAnswer,
     Invite,
+    LiveApplication,
     LoginThrottle,
     WorkerHeartbeat,
 )
 from app.permissions import require_type
 from app.request_limits import RequestBodyLimitMiddleware
 from app.schemas import (
+    AdminCodeRequest,
     AttemptCreateRequest,
     DemoLoginRequest,
+    FirebaseLoginRequest,
     DraftRequest,
     EventBatchRequest,
     LevelSubmitRequest,
@@ -86,7 +91,7 @@ from app.schemas import (
 from app.clock import utc_now
 from app.status import set_attempt_status, set_review_decision_status
 from app.task_queue import enqueue_task, process_one_task
-from app.identity_vault import hide_identity_for_candidate, resume_ranks, revealed_identity
+from app.identity_vault import register_person, hide_identity_for_candidate, resume_ranks, revealed_identity
 
 def expired_level_sweep() -> None:
     db = SessionLocal()
@@ -154,6 +159,11 @@ _OPENAPI_PATH_PARAMETER_NAMES = {
     "invite_id": "id",
     "review_id": "id",
     "snapshot_id": "snapshotId",
+    "live_test_id": "id",
+    "step_id": "stepId",
+    "session_id": "id",
+    "audio_id": "audioId",
+    "video_id": "videoId",
 }
 
 
@@ -218,6 +228,12 @@ def _contract_openapi() -> dict:
 
 
 app.openapi = _contract_openapi
+
+live_test.register(app)
+results.register(app)
+hiring.register(app)
+peer.register(app)
+admin.register(app)
 
 PathId = Annotated[str, PathParameter(min_length=1, max_length=100)]
 CandidatePath = Annotated[str, PathParameter(min_length=1, max_length=20)]
@@ -358,6 +374,78 @@ def demo_login(
     user = db.get(User, payload.userId)
     if user is None:
         return api_error("UNAUTHENTICATED", "This user is not a seeded demo user.")
+    if not get_settings().allows_demo(user.type):
+        return api_error("UNAUTHENTICATED", "The demo login is off here. Sign in with your account.")
+    return {
+        "token": create_token(user),
+        "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
+    }
+
+
+MAX_CODE_TRIES = 10  # in one minute, for everyone together, so changing address does not help guessing
+
+
+def _plain_code(value: str) -> bytes:
+    return "".join(c for c in value.lower() if c.isalnum()).encode("utf-8")
+
+
+@app.post("/api/auth/admin-code")
+def admin_code_login(payload: AdminCodeRequest, db: Session = Depends(get_db)):
+    """The admin panel's code. It gives a reviewer account of its own."""
+    wanted = _plain_code(get_settings().admin_code)
+    if not wanted:
+        return api_error("WRONG_STATE", "The admin code is not set up on the server.")
+    if _login_attempt_count(db, "admin-code", utc_now()) > MAX_CODE_TRIES:
+        return api_error("WRONG_STATE", "Too many tries. Wait a minute and try again.")
+    if not secrets.compare_digest(_plain_code(payload.code), wanted):
+        return api_error("UNAUTHENTICATED", "This code is not right.")
+    db.execute(pg_insert(User).values(id="admin", type="reviewer", candidate_code=None).on_conflict_do_nothing())
+    db.commit()
+    user = db.get(User, "admin")
+    return {"token": create_token(user), "user": {"id": user.id, "type": user.type, "candidateCode": None}}
+
+
+def _new_candidate_code(db: Session) -> str:
+    letters = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # nothing that reads as another
+    while True:
+        value = "C-" + "".join(secrets.choice(letters) for _ in range(4))
+        if db.scalar(select(User.id).where(User.candidate_code == value)) is None:
+            return value
+
+
+@app.post("/api/auth/firebase")
+def firebase_login(payload: FirebaseLoginRequest, request: Request, db: Session = Depends(get_db)):
+    project_id = get_settings().firebase_project_id
+    if not project_id:
+        return api_error("WRONG_STATE", "Firebase login is not set up on the server.")
+    client_address = request.client.host if request.client is not None else "unknown"
+    client_key = hashlib.sha256(client_address.encode("utf-8")).hexdigest()
+    if _login_attempt_count(db, client_key, utc_now()) > 60:
+        return api_error("WRONG_STATE", "Too many login attempts. Try again later.")
+    try:
+        claims = firebase.verify(payload.idToken, project_id)
+    except firebase.KeysUnavailable:
+        return api_error("RUNNER_BUSY", "Could not reach Google to check the sign-in. Try again.")
+    except jwt.PyJWTError:
+        return api_error("UNAUTHENTICATED", "This sign-in could not be verified.")
+
+    user_id = "fb_" + claims["sub"]
+    user = db.get(User, user_id)
+    # Reviewers are named in the settings, and only a verified email counts.
+    reviewers = {e.strip().lower() for e in get_settings().reviewer_emails.split(",") if e.strip()}
+    if claims.get("email_verified") and str(claims.get("email", "")).lower() in reviewers:
+        if user is None:
+            user = User(id=user_id, type="reviewer", candidate_code=None)
+            db.add(user)
+            db.commit()
+    if user is None:
+        # The account type is chosen once. Reviewers are never self-registered.
+        candidate = _new_candidate_code(db) if payload.accountType == "student" else None
+        user = User(id=user_id, type=payload.accountType, candidate_code=candidate)
+        db.add(user)
+        if candidate:
+            register_person(db, user_id, candidate, str(claims.get("name") or ""), str(claims.get("email") or ""))
+        db.commit()
     return {
         "token": create_token(user),
         "user": {"id": user.id, "type": user.type, "candidateCode": user.candidate_code},
@@ -410,7 +498,7 @@ async def practice_run(
 @app.get("/api/jobs")
 def jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_type(user, {"student"})
-    rows = db.scalars(select(Job).order_by(Job.id)).all()
+    rows = db.scalars(select(Job).where(Job.role_id.is_not(None)).order_by(Job.id)).all()
     reply = []
     for row in rows:
         can_apply = False
@@ -590,7 +678,7 @@ def employer_jobs(db: Session = Depends(get_db), user: User = Depends(get_curren
     require_type(user, {"employer"})
     jobs = db.scalars(
         select(Job)
-        .where(Job.employer_id == user.id)
+        .where(Job.employer_id == user.id, Job.role_id.is_not(None))
         .order_by(Job.id)
     ).all()
     reply = []
@@ -828,7 +916,17 @@ def send_invite(
                 Application.student_id == student.id,
             )
         )
-    if application is None or _passed_application_attempt(db, application) is None:
+    live_application = None
+    if student is not None:
+        live_application = db.scalar(
+            select(LiveApplication).where(
+                LiveApplication.job_id == job.id,
+                LiveApplication.student_id == student.id,
+            )
+        )
+    if live_application is None and (
+        application is None or _passed_application_attempt(db, application) is None
+    ):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
 
     now = utc_now()
@@ -933,7 +1031,10 @@ def employer_comparison(
     job = _owned_employer_job(db, job_id, user)
     candidate_codes = [
         code
-        for code in db.scalars(select(User.candidate_code).where(User.candidate_code.is_not(None))).all()
+        # The simulated comparison covers the made-up demo candidates only.
+        for code in db.scalars(
+            select(User.candidate_code).where(User.candidate_code.is_not(None), ~User.id.startswith("fb_", autoescape=True))
+        ).all()
         if code
     ]
     resume = resume_ranks(db, candidate_codes, job.keywords or [])

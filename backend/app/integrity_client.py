@@ -21,7 +21,46 @@ def _fake_result() -> dict[str, Any]:
     return {"status": "ok", "stdout": "1", "stderr": "", "tests": [{"name": "Sample 1", "passed": True}]}
 
 
-def _fake_response(path: str) -> dict[str, Any]:
+def _fake_peer(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    if path == "/integrity/peer/transcribe":
+        return {"text": "This is a sample transcript.", "source": "fake"}
+    if path == "/integrity/peer/question":
+        return {"question": {"en": "Can you give one more example?", "hi": "क्या आप एक और उदाहरण दे सकते हैं?"}, "source": "fake"}
+    if path == "/integrity/peer/report":
+        blank = {"en": "Not assessed.", "hi": "मूल्यांकन नहीं हुआ।"}
+        report = {
+            "aiReviewed": False,
+            "skills": [{"id": s, "percent": None, "note": blank} for s in ("teaching", "learning", "passing_on", "doubts")],
+            "topics": [],
+            "summary": blank,
+        }
+        return {"reports": [{"slot": student["slot"], "report": report} for student in payload["students"]]}
+    names = [("Frontend", "फ्रंटएंड"), ("Backend", "बैकएंड")] if payload["track"] == "web" else [("Python", "पाइथन"), ("SQL", "एसक्यूएल")]
+    return {
+        "source": "bank",
+        "challenges": [
+            {
+                "public": {
+                    "subject": {"en": names[n % 2][0], "hi": names[n % 2][1]},
+                    "title": {"en": f"Sample topic {n + 1}", "hi": f"नमूना विषय {n + 1}"},
+                    "task": {"en": "Explain this topic with one example.", "hi": "इस विषय को एक उदाहरण से समझाइए।"},
+                    "code": "",
+                },
+                "private": {
+                    "keyPoints": [{"id": f"k{k}", "text": f"Key point {k}"} for k in range(1, 4)],
+                    "question": {"en": "Why does this matter?", "hi": "यह क्यों ज़रूरी है?"},
+                },
+            }
+            for n in range(4)
+        ],
+    }
+
+
+def _fake_response(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    if path.startswith("/integrity/peer/"):
+        return _fake_peer(path, payload or {})
+    if path == "/integrity/student/analysis":
+        return {"summary": "Not analysed.", "strengths": [], "toPractise": [], "aiReviewed": False}
     if path in {"/integrity/run", "/integrity/practice-run"}:
         return _fake_result()
     if path == "/integrity/tasks":
@@ -76,25 +115,24 @@ def _fake_response(path: str) -> dict[str, Any]:
     return {}
 
 
-def _real_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _real_post(path: str, payload: dict[str, Any] | None, timeout: float = 10) -> dict[str, Any]:
     settings = get_settings()
     try:
-        with httpx.Client(timeout=10) as client:
-            response = client.post(
-                f"{settings.integrity_url.rstrip('/')}{path}",
-                json=payload,
-                headers={"X-Service-Key": settings.service_key},
-            )
+        with httpx.Client(timeout=timeout) as client:
+            url = f"{settings.integrity_url.rstrip('/')}{path}"
+            headers = {"X-Service-Key": settings.service_key}
+            response = client.get(url, headers=headers) if payload is None else client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             return response.json()
     except (httpx.HTTPError, json.JSONDecodeError) as exc:
         raise IntegrityUnavailable("Integrity service unavailable.") from exc
 
 
-def integrity_post_sync(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def integrity_post_sync(path: str, payload: dict[str, Any] | None, timeout: float = 10) -> dict[str, Any]:
+    """A payload of None reads with GET."""
     if get_settings().integrity_mode == "fake":
-        return _fake_response(path)
-    return _real_post(path, payload)
+        return _fake_response(path, payload)
+    return _real_post(path, payload, timeout)
 
 
 async def integrity_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:

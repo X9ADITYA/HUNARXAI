@@ -13,6 +13,17 @@ class DemoLoginRequest(BaseModel):
     userId: str = Field(min_length=1, max_length=100)
 
 
+class AdminCodeRequest(BaseModel):
+    model_config = camel_model()
+    code: str = Field(min_length=1, max_length=100)
+
+
+class FirebaseLoginRequest(BaseModel):
+    model_config = camel_model()
+    idToken: str = Field(min_length=1, max_length=4096)
+    accountType: Literal["student", "employer"]
+
+
 class PracticeRunRequest(BaseModel):
     model_config = camel_model()
     code: str = Field(max_length=20000)

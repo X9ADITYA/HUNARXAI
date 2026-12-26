@@ -35,6 +35,438 @@ components:
 security:
   - serviceKey: []
 paths:
+  /integrity/peer/challenges:
+    post:
+      summary: Four challenges for a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track
+              - seed
+              - ai
+              properties:
+                track:
+                  type: string
+                seed:
+                  type: string
+                ai:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenges
+                - source
+                properties:
+                  challenges:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  source:
+                    type: string
+  /integrity/peer/transcribe:
+    post:
+      summary: Write down one piece of audio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - audio
+              - mimeType
+              - lang
+              properties:
+                audio:
+                  type: string
+                mimeType:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                - source
+                properties:
+                  text:
+                    type: string
+                  source:
+                    type: string
+  /integrity/peer/question:
+    post:
+      summary: The moderator's question about what was just said
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - challenge
+              - transcript
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - teach
+                  - explain
+                challenge:
+                  type: object
+                  additionalProperties: true
+                transcript:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - question
+                - source
+                properties:
+                  question:
+                    type: object
+                    required:
+                    - en
+                    - hi
+                    properties:
+                      en:
+                        type: string
+                      hi:
+                        type: string
+                  source:
+                    type: string
+  /integrity/peer/report:
+    post:
+      summary: Assess a group from its transcripts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challenges
+              - students
+              properties:
+                challenges:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                students:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reports
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /integrity/student/analysis:
+    post:
+      summary: What one student's results show, in words
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tests
+              - discussions
+              properties:
+                tests:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                discussions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - summary
+                - strengths
+                - toPractise
+                - aiReviewed
+                properties:
+                  summary:
+                    type: string
+                  strengths:
+                    type: array
+                    items:
+                      type: string
+                  toPractise:
+                    type: array
+                    items:
+                      type: string
+                  aiReviewed:
+                    type: boolean
+  /integrity/live/hear:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - audio
+              properties:
+                audio:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: What was said, and which service heard it
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - text
+                - source
+                properties:
+                  text:
+                    type: string
+                  source:
+                    type: string
+  /integrity/live/catalog:
+    get:
+      summary: Live tests
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /integrity/live/review:
+    post:
+      summary: Cheating signs in one test
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - events
+              properties:
+                events:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                video:
+                  type: string
+                mimeType:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - flags
+                - aiReviewed
+                - needsReview
+                properties:
+                  flags:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  aiReviewed:
+                    type: boolean
+                  needsReview:
+                    type: boolean
+  /integrity/live/suggest:
+    post:
+      summary: Suggest tests for a job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - description
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /integrity/live/steps:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - seed
+              properties:
+                seed: &id001
+                  type: string
+                testId:
+                  type: string
+      responses:
+        '200':
+          description: Steps for one test
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - public
+                - private
+                properties:
+                  public:
+                    type: object
+                  private:
+                    type: object
+  /integrity/live/check:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - private
+              - stepId
+              - answer
+              properties:
+                private:
+                  type: object
+                stepId: *id001
+                answer:
+                  type: object
+      responses:
+        '200':
+          description: Whether the action was done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passed
+                properties:
+                  passed:
+                    type: boolean
+  /integrity/live/oral:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step, private, audio]
+              properties:
+                step:
+                  type: object
+                private:
+                  type: object
+                audio:
+                  type: string
+                lang:
+                  type: string
+      responses:
+        '200':
+          description: What was heard, and whether it answers the question
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passed, heard]
+                properties:
+                  passed:
+                    type: boolean
+                  heard:
+                    type: string
+  /integrity/live-token:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attempt:
+                  type: integer
+                  description: How many tokens this test already had; each gets the next model
+      responses:
+        '200':
+          description: One-use voice token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - model
+                - expiresAt
+                properties:
+                  token: *id001
+                  model: *id001
+                  expiresAt: *id001
   /integrity/tasks:
     post:
       requestBody:
