@@ -83,9 +83,27 @@ A cloud session gets the repository and nothing else. These stay on the PC:
 The database and test recordings exist only on the VM. There is no backup.
 
 So a cloud session can change code, test it, push branches and open pull requests. It
-**cannot deploy** until the owner gives it access.
+deploys only through GitHub.
 
-## Deploying (from the PC)
+## Deploying from GitHub (cloud sessions)
+
+Push the commit to `abhishek/deploy`. `.github/workflows/deploy.yml` runs the tests,
+updates the servers, then the website. Deploy only when the owner asks.
+
+```bash
+git push origin HEAD:abhishek/deploy
+```
+
+It needs a one-time setup that the owner runs on the PC:
+`scripts/setup-cloud-deploy.ps1`. Without it the run stops and says so. Without a
+Firebase key only the servers are updated. To make the key: Google Cloud console, project
+`hunarx-96baa`, IAM, Service accounts, create one with the role "Firebase Hosting Admin",
+add a JSON key, then run the script with `-FirebaseKeyFile <file>`.
+
+Server settings are not sent: they stay in the `.env` on the server. To change one, use
+`deploy.ps1` from the PC.
+
+## Deploying from the PC
 
 Commit first: only committed files are sent. In PowerShell:
 
