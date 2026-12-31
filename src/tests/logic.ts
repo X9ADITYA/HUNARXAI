@@ -1,5 +1,6 @@
 // Rules of the tests page and of a job's list of tests. No browser needed.
-export const DISCUSSION = 'discussion';
+/** The id of the Teach the AI badge. Group discussions gave it before. */
+export const TEACH_BADGE = 'discussion';
 
 type Try = { testId: string; state: string; score: number | null };
 type Talk = { status: string; score: number | null };
@@ -40,7 +41,7 @@ export function lessonStanding(lessons: Lesson[], topicId: string): Standing {
 
 export const testLink = (step: string, jobId?: string) => {
   const job = jobId ? `job=${encodeURIComponent(jobId)}` : '';
-  if (step === DISCUSSION) return `/student/peer${job && `?${job}`}`;
+  if (step === TEACH_BADGE) return `/student/teach${job && `?${job}`}`;
   return `/student/live-test?test=${encodeURIComponent(step)}${job && `&${job}`}`;
 };
 

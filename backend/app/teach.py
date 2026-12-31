@@ -1,6 +1,7 @@
 """Teach the AI: a student explains a topic, the AI asks one doubt per step and writes a report.
 
-The student's code runs only in their browser. The report never changes a score or a badge.
+The student's code runs only in their browser. A finished lesson gives the Teach the AI badge; the
+report never changes a test score or decides the badge.
 See contracts/teach-ai.md.
 """
 import base64
@@ -35,6 +36,7 @@ MAX_RECORDING_BYTES = 100 * 1024 * 1024
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
 MAX_CODE = 5000
 MAX_TEXT = 5000
+ENOUGH_WORDS = 10  # said or typed in each step, for the badge
 
 TOPICS = [
     {"id": "py-average", "title": "Average of a list", "language": "python",
@@ -113,6 +115,19 @@ def _view(session: TeachSession) -> dict[str, Any]:
                       **{key: state.get(key, "") for key in ("heard", "code", "notes", "output", "question", "answer")}})
     return {"id": session.id, "topic": _topic(session.topic_id), "lang": session.lang, "status": session.status,
             "steps": steps, "report": session.report if session.status == "ready" else None}
+
+
+def _is_taught(status: str, steps: dict[str, Any]) -> bool:
+    """Finished, and the student explained something in every step. Code alone is not teaching."""
+    own = [" ".join(steps.get(str(n), {}).get(key, "") for key in ("heard", "notes", "answer"))
+           for n in range(1, len(STEP_TITLES) + 1)]
+    return status != "open" and all(len(words.split()) >= ENOUGH_WORDS for words in own)
+
+
+def has_taught(db: Session, student_id: str) -> bool:
+    # Only these two: the events of a session can be large.
+    rows = db.execute(select(TeachSession.status, TeachSession.steps).where(TeachSession.user_id == student_id))
+    return any(_is_taught(status, steps) for status, steps in rows)
 
 
 def _audio(upload: UploadFile | None) -> tuple[str, str] | None:

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RolePage, card, field, primary, secondary, useAction } from '../hiring/common';
+import NextInJob from '../tests/NextInJob';
 import { teachApi } from './api';
 import Report from './Report';
 import Workspace from './Workspace';
@@ -27,7 +28,9 @@ function Teach({ call }) {
 
   const done = useCallback((id) => { setLive(null); setShown(id); }, []);
   if (live) return <Workspace api={api} {...live} onDone={done} />;
-  if (shown) return <Report api={api} id={shown} onBack={() => { setShown(null); setParams({}, { replace: true }); }} />;
+  const job = params.get('job');
+  const back = () => { setShown(null); setParams(job ? { job } : {}, { replace: true }); };
+  if (shown) return <div className="space-y-4">{job && <NextInJob jobId={job} />}<Report api={api} id={shown} onBack={back} /></div>;
   return <Pick api={api} wanted={params.get('topic')} onStart={setLive} onShow={setShown} />;
 }
 
@@ -90,7 +93,7 @@ function Pick({ api, wanted, onStart, onShow }) {
           </label>
           <label className="flex gap-2 text-sm">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            I agree that my camera, voice, typing, mouse and highlights are recorded and saved for this lesson. It does not change any test score or badge.
+            I agree that my camera, voice, typing, mouse and highlights are recorded and saved for this lesson. It does not change any test score. A finished lesson gives the Teach the AI badge if I explain every step.
           </label>
           <button type="button" className={primary} disabled={busy || !data.topics.some((topic) => topic.id === topicId) || !consent} onClick={start}>{busy ? 'Please wait…' : 'Start teaching'}</button>
         </div>

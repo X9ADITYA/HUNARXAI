@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { firebaseReady } from '../auth/firebase';
 import { loadSession } from '../auth/session';
 import { card, primary, request, testName } from '../hiring/common';
-import { DISCUSSION, jobLink, nextStep, testLink } from './logic';
+import { TEACH_BADGE, jobLink, nextStep, testLink } from './logic';
 
 const POLL_MS = 5000;
 const TRIES = 24; // about two minutes, as long as the check usually takes
@@ -54,7 +54,7 @@ export default function NextInJob({ jobId }) {
       {/* Plain links: the next test has to start as a fresh page. */}
       {step === 'take' && (
         <a href={testLink(next, jobId)} className={link}>
-          Next: {next === DISCUSSION ? 'Group discussion' : testName(catalog, next)} ({job.toTake.length} left)
+          Next: {next === TEACH_BADGE ? 'Teach the AI' : testName(catalog, next)} ({job.toTake.length} left)
         </a>
       )}
       {step === 'apply' && <a href={jobLink(jobId)} className={link}>All tests done, apply now</a>}

@@ -214,5 +214,5 @@ vault and are never shown here. Every reply has `Cache-Control: no-store`.
 - **Moderator:** says whose turn it is, asks one question made from what the student said, keeps time and speaks up when it hears
   nothing. Its fixed lines are in `src/peer/moderator.json`; run `scripts/make_audio.py` after changing one. A question written
   live has no recording, so it is shown on screen.
-- **Badge:** finishing a discussion with enough speech to judge gives the `discussion` badge. The percent does not matter.
+- **Badge:** finishing a discussion with enough speech to judge gives the `discussion` badge, now called Teach the AI (see `teach-ai.md`). The percent does not matter.
 - **Python basics** (`python`): short, simple snippets, the default topic. Full pace gives 5 minutes to teach and 5 for doubts, each.

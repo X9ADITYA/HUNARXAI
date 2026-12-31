@@ -4,6 +4,7 @@ import pytest
 from app import teach
 from app.config import get_settings
 from app.integrity_client import IntegrityUnavailable
+from app.results import discussion_state
 from tests.test_postgres_prompt2 import TEST_DATABASE_URL, auth_token, postgres_client  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL is required")
@@ -60,6 +61,32 @@ def test_a_whole_session(world):
     assert client.post(root + "/events", headers=head, json=events).status_code == 409
     client.post(root + "/finish", headers=head, json={"chunks": 2})
     assert calls.count("report") == 1
+
+
+def test_a_finished_lesson_gives_the_badge_only_when_every_step_was_explained(world, postgres_client):  # noqa: F811
+    client, head, root, _, _, _ = world
+    said = "it adds all the numbers and divides by how many there are"
+    with postgres_client[1]() as db:
+        def state():
+            db.rollback()
+            return discussion_state(db, "student-a")
+
+        for n in (1, 2, 3):
+            client.post(f"{root}/steps/{n}/doubt", headers=head, data={"code": "c"})
+            client.post(f"{root}/steps/{n}/answer", headers=head, data={"text": said})
+        assert state() == "not_passed"  # not finished yet
+        client.post(root + "/finish", headers=head, json={"chunks": 0})
+        assert state() == "passed"
+        assert discussion_state(db, "student-b") == "not_passed"
+
+
+def test_a_lesson_with_too_few_words_gives_no_badge(world, postgres_client):  # noqa: F811
+    client, head, root, _, _, _ = world
+    for n in (1, 2):
+        client.post(f"{root}/steps/{n}/doubt", headers=head, data={"code": "c", "notes": "word " * 20})
+    client.post(root + "/finish", headers=head, json={"chunks": 0})
+    with postgres_client[1]() as db:
+        assert discussion_state(db, "student-a") == "not_passed"
 
 
 def test_when_the_ai_is_down_the_session_is_kept(world):

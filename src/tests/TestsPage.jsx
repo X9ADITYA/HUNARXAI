@@ -7,7 +7,7 @@ import LiveReplay from '../admin/LiveReplay';
 import Submitted from './Submitted';
 import NextInJob from './NextInJob';
 import { Badge, RolePage, card, primary, secondary, testName, useAction } from '../hiring/common';
-import { lessonStanding, lessonState, liveStanding, skillGroups, talkStanding, testLink } from './logic';
+import { TEACH_BADGE, lessonStanding, lessonState, liveStanding, skillGroups, talkStanding, testLink } from './logic';
 import { topicsOf } from './topics';
 
 const STATE = {
@@ -37,7 +37,7 @@ function entriesOf(topic, results) {
     link: testLink(test.id), ...liveStanding(results.liveTests, test.id),
   }));
   const lessons = results.lessonTopics.filter((lesson) => lesson.language === topic.teach).map((lesson) => ({
-    id: `teach-${lesson.id}`, type: 'teach', title: lesson.title, facts: '3 short steps, with a report at the end',
+    id: `teach-${lesson.id}`, type: 'teach', badge: TEACH_BADGE, title: lesson.title, facts: '3 short steps, with a report at the end',
     link: `/student/teach?topic=${lesson.id}`, ...lessonStanding(results.lessons, lesson.id),
   }));
   return [...tests, ...lessons];
