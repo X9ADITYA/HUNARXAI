@@ -4,8 +4,9 @@ Run it after changing any prompt:  .venv/Scripts/python scripts/make_audio.py
 Existing recordings are kept. Needs GEMINI_API_KEY in .env, ffmpeg, and `pip install websockets`.
 Gemini Live reads everything for one language in one session: the free voice models
 stop after 10 recordings a day, and opening many sessions uses up the free allowance.
-Each recording is transcribed again and compared, so a bad one is never saved.
+A recording that stops mid-sound, or whose transcript differs much from the text, is not saved.
 """
+import array
 import base64
 import difflib
 import hashlib
@@ -108,8 +109,17 @@ def plain(text: str) -> str:
     return re.sub(r"[^\w\u0900-\u097f]|[\u093c\u0901\u0902]", "", text)
 
 
+def cut_off(sound: bytes) -> bool:
+    """True if 16-bit mono sound at 24 kHz is still loud in its last tenth of a second. The voice model
+    sometimes stops mid-word, and the transcript check below lets a lost last word through."""
+    last = array.array("h", sound[-4800:])
+    return max(map(abs, last), default=0) >= 500
+
+
 def save_if_right(item, raw: bytes) -> str:
     lang, text = item
+    if cut_off(raw):
+        return f"BAD cut off {lang} {text}".encode("ascii", "backslashreplace").decode()
     mp3 = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
                           "-b:a", "48k", "-f", "mp3", "pipe:1"], input=raw, capture_output=True, check=True).stdout
     # Sarvam listens first, because the free Gemini models are often out of allowance.
