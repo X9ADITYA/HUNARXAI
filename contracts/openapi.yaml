@@ -96,6 +96,167 @@ components:
 security:
   - bearerAuth: []
 paths:
+  /api/teach/topics:
+    get:
+      summary: Topics to teach (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, required: [id, title, language, starterCode], properties: {id: {type: string}, title: {type: string}, language: {type: string, enum: [python, javascript]}, starterCode: {type: string}}}}
+  /api/teach:
+    post:
+      summary: Start teaching the AI (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [topicId, lang, consent], properties: {topicId: {type: string}, lang: {type: string, enum: [en, hi]}, consent: {type: boolean, enum: [true]}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [id, topic, lang, status, steps, report], properties: {id: {type: string}, topic: {type: object, required: [id, title, language, starterCode], properties: {id: {type: string}, title: {type: string}, language: {type: string, enum: [python, javascript]}, starterCode: {type: string}}}, lang: {type: string, enum: [en, hi]}, status: {type: string, enum: [open, processing, ready, failed]}, steps: {type: array, items: {type: object, required: [n, title, heard, code, notes, output, question, answer], properties: {n: {type: integer}, title: {type: string}, heard: {type: string}, code: {type: string}, notes: {type: string}, output: {type: string}, question: {type: string}, answer: {type: string}}}}, report: {type: object, nullable: true, required: [score, explained, mistakes, missed], properties: {score: {type: integer}, explained: {type: array, items: {type: string}}, mistakes: {type: array, items: {type: string}}, missed: {type: array, items: {type: string}}}}}}
+    get:
+      summary: Own teaching sessions, newest first (student)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, required: [id, topicId, title, takenAt, status, score], properties: {id: {type: string}, topicId: {type: string}, title: {type: string}, takenAt: {type: string}, status: {type: string, enum: [open, processing, ready, failed]}, score: {type: integer, nullable: true}}}}
+  /api/teach/{id}:
+    get:
+      summary: One own teaching session (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [id, topic, lang, status, steps, report], properties: {id: {type: string}, topic: {type: object, required: [id, title, language, starterCode], properties: {id: {type: string}, title: {type: string}, language: {type: string, enum: [python, javascript]}, starterCode: {type: string}}}, lang: {type: string, enum: [en, hi]}, status: {type: string, enum: [open, processing, ready, failed]}, steps: {type: array, items: {type: object, required: [n, title, heard, code, notes, output, question, answer], properties: {n: {type: integer}, title: {type: string}, heard: {type: string}, code: {type: string}, notes: {type: string}, output: {type: string}, question: {type: string}, answer: {type: string}}}}, report: {type: object, nullable: true, required: [score, explained, mistakes, missed], properties: {score: {type: integer}, explained: {type: array, items: {type: string}}, mistakes: {type: array, items: {type: string}}, missed: {type: array, items: {type: string}}}}}}
+  /api/teach/{id}/events:
+    post:
+      summary: Mouse, highlights and typing (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [events], properties: {events: {type: array, items: {type: object, required: [t, type, data], properties: {t: {type: integer}, type: {type: string, enum: [pointer, select, code, notes, run, step]}, data: {type: object, additionalProperties: true}}}}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [accepted], properties: {accepted: {type: integer}}}
+  /api/teach/{id}/steps/{n}/doubt:
+    post:
+      summary: The doubt of the AI for one step (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: n
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, properties: {audio: {type: string, format: binary}, code: {type: string}, notes: {type: string}, output: {type: string}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [heard, question], properties: {heard: {type: string}, question: {type: string}}}
+  /api/teach/{id}/steps/{n}/answer:
+    post:
+      summary: Answer the doubt (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: n
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, properties: {audio: {type: string, format: binary}, text: {type: string}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [heard], properties: {heard: {type: string}}}
+  /api/teach/{id}/recording/{seq}:
+    put:
+      summary: One piece of the camera recording (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [seq], properties: {seq: {type: integer}}}
+  /api/teach/{id}/finish:
+    post:
+      summary: Finish and ask for the report (student)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [chunks], properties: {chunks: {type: integer}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [id, topic, lang, status, steps, report], properties: {id: {type: string}, topic: {type: object, required: [id, title, language, starterCode], properties: {id: {type: string}, title: {type: string}, language: {type: string, enum: [python, javascript]}, starterCode: {type: string}}}, lang: {type: string, enum: [en, hi]}, status: {type: string, enum: [open, processing, ready, failed]}, steps: {type: array, items: {type: object, required: [n, title, heard, code, notes, output, question, answer], properties: {n: {type: integer}, title: {type: string}, heard: {type: string}, code: {type: string}, notes: {type: string}, output: {type: string}, question: {type: string}, answer: {type: string}}}}, report: {type: object, nullable: true, required: [score, explained, mistakes, missed], properties: {score: {type: integer}, explained: {type: array, items: {type: string}}, mistakes: {type: array, items: {type: string}}, missed: {type: array, items: {type: string}}}}}}
   /api/peer/sessions/{id}/video/{phase}/{seq}:
     put:
       summary: Save one piece of the student's own video (student)

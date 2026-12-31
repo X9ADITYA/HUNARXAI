@@ -39,7 +39,7 @@ from app.auth import create_token, get_current_user
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.errors import api_error, validation_handler
-from app import admin, firebase, hiring, live_test, peer, results
+from app import admin, firebase, hiring, live_test, peer, results, teach
 from app.integrity_client import IntegrityUnavailable, integrity_post, integrity_post_sync
 from app.models import (
     Answer,
@@ -234,6 +234,7 @@ results.register(app)
 hiring.register(app)
 peer.register(app)
 admin.register(app)
+teach.register(app)
 
 PathId = Annotated[str, PathParameter(min_length=1, max_length=100)]
 CandidatePath = Annotated[str, PathParameter(min_length=1, max_length=20)]
