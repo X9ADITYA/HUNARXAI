@@ -18,6 +18,7 @@ import review
 import runner
 import scoring
 import tasks
+import teach
 import viva
 from practice import PRACTICE
 
@@ -279,6 +280,45 @@ class AnalysisRequest(BaseModel):
 @app.post("/integrity/student/analysis", dependencies=[Depends(require_key)])
 def student_analysis(request: AnalysisRequest):
     return analysis.analyse(request.tests, request.discussions)
+
+
+class TeachDoubtRequest(BaseModel):
+    lang: str = "en"
+    topic: str | dict
+    stepTitle: str
+    code: str = ""
+    notes: str = ""
+    output: str = ""
+    audioBase64: str = ""
+    audioType: str = ""
+
+
+class TeachHearRequest(BaseModel):
+    lang: str = "en"
+    audioBase64: str = ""
+    audioType: str = ""
+
+
+class TeachReportRequest(BaseModel):
+    lang: str = "en"
+    topic: str | dict
+    steps: list[dict] = Field(max_length=3)
+
+
+@app.post("/integrity/teach/doubt", dependencies=[Depends(require_key)])
+def teach_doubt(request: TeachDoubtRequest):
+    return teach.doubt(request.lang, request.topic, request.stepTitle, request.code, request.notes,
+                       request.output, request.audioBase64, request.audioType)
+
+
+@app.post("/integrity/teach/hear", dependencies=[Depends(require_key)])
+def teach_hear(request: TeachHearRequest):
+    return teach.hear(request.lang, request.audioBase64, request.audioType)
+
+
+@app.post("/integrity/teach/report", dependencies=[Depends(require_key)])
+def teach_report(request: TeachReportRequest):
+    return teach.report(request.lang, request.topic, request.steps)
 
 
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])

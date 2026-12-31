@@ -80,7 +80,7 @@ function Tests({ call }) {
           load={load} onClose={() => setParams({}, { replace: true })} />
       )}
       {latest && jobId && <NextInJob jobId={jobId} />}
-      <p>Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need. <a href="#results" className="font-bold text-[#2554E8] underline">See my results</a></p>
+      <p>Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need. <a href="#results" className="font-bold text-[#2554E8] underline">See my results</a> · <Link to="/student/teach" className="font-bold text-[#2554E8] underline">Teach the AI</Link></p>
       <FilterChips label="Skill" options={groups.map((group) => [group.id, group.title.en])} value={only.length ? skill : ''}
         onChange={(id) => setParams(id ? { skill: id } : {}, { replace: true })} />
       {(only.length ? only : groups).map((group) => (

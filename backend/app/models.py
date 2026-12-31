@@ -367,6 +367,21 @@ class StudentAnalysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
+class TeachSession(Base):
+    """One time a student taught the AI. The camera recording is a file."""
+    __tablename__ = "teach_sessions"
+    __table_args__ = {"schema": "app"}
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("app.users.id"), nullable=False)
+    topic_id: Mapped[str] = mapped_column(String, nullable=False)
+    lang: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="open")
+    steps: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    events: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
 class PeerSession(Base):
     __tablename__ = "peer_sessions"
     __table_args__ = (
