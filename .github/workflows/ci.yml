@@ -2,9 +2,12 @@ name: CI
 
 on:
   pull_request:
+  # Deploy runs these jobs before it puts anything online.
+  workflow_call:
   push:
     branches:
       - abhishek/*
+      - '!abhishek/deploy'
 
 jobs:
   folder-guard:

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import peer
+from app import peer, teach
 from app import peer_plan as rules
 from app.auth import get_current_user
 from app.badges import APPROVED, COUNTS, REQUESTED, WAITING, actions_done
@@ -67,7 +67,9 @@ def discussions(db: Session, student_id: str) -> list[tuple[PeerMember, PeerSess
 
 
 def discussion_state(db: Session, student_id: str) -> str:
-    """Finishing one with enough speech to judge is what counts, not the percent."""
+    """The Teach the AI badge: a finished lesson, or a group discussion with enough speech to judge. Never the percent."""
+    if teach.has_taught(db, student_id):
+        return "passed"
     waiting = False
     for member, _, group in discussions(db, student_id):
         if report_score(member.report) is not None:

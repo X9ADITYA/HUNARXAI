@@ -1,5 +1,6 @@
 // Rules of the tests page and of a job's list of tests. No browser needed.
-export const DISCUSSION = 'discussion';
+/** The id of the Teach the AI badge. Group discussions gave it before. */
+export const TEACH_BADGE = 'discussion';
 
 type Try = { testId: string; state: string; score: number | null };
 type Talk = { status: string; score: number | null };
@@ -27,9 +28,20 @@ export function talkStanding(talks: Talk[]): Standing {
   return { state: talks.some((t) => t.status !== 'ready' && t.status !== 'none') ? 'report' : talks.length ? 'not_judged' : 'new', score };
 }
 
+type Lesson = { topicId: string; status: string; score: number | null };
+const LESSON_STATE: Record<string, string> = { open: 'unfinished', processing: 'report', ready: 'done', failed: 'no_report' };
+export const lessonState = (status: string) => LESSON_STATE[status] ?? status;
+
+/** The best state and score over all lessons a student gave the AI on one topic. */
+export function lessonStanding(lessons: Lesson[], topicId: string): Standing {
+  const mine = lessons.filter((lesson) => lesson.topicId === topicId);
+  const status = ['ready', 'processing', 'failed', 'open'].find((s) => mine.some((lesson) => lesson.status === s));
+  return { state: status ? lessonState(status) : 'new', score: highest(mine.map((lesson) => lesson.score)) };
+}
+
 export const testLink = (step: string, jobId?: string) => {
   const job = jobId ? `job=${encodeURIComponent(jobId)}` : '';
-  if (step === DISCUSSION) return `/student/peer${job && `?${job}`}`;
+  if (step === TEACH_BADGE) return `/student/teach${job && `?${job}`}`;
   return `/student/live-test?test=${encodeURIComponent(step)}${job && `&${job}`}`;
 };
 
@@ -58,7 +70,7 @@ const SKILLS: Record<string, { title: Text; about: Text }> = {
 };
 export const TEACHING = {
   id: 'teaching', title: { en: 'Communication and teaching', hi: 'बातचीत और पढ़ाना' },
-  about: { en: 'Explain a topic to another student, live.', hi: 'दूसरे स्टूडेंट को लाइव एक विषय समझाइए।' },
+  about: { en: 'Explain code to the AI. It asks doubts like a student.', hi: 'AI को कोड समझाइए। वह स्टूडेंट की तरह डाउट पूछेगा।' },
 };
 
 /** The tests under their skills. Without a catalog (nobody is signed in) only the skills. */
