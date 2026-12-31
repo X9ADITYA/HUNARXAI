@@ -33,12 +33,12 @@ export default function Submitted({ test, name, badge, load, onClose }) {
       <p role="status">
         {test.state === 'passed' ? 'You passed and earned the badge.'
           : waiting ? 'Checking your recording. Your badge will appear here in a minute or two.'
-            : test.state === 'not_passed' ? 'Not passed this time. Take it again, or ask a person to review it under My results.'
-              : 'Your result is under My results.'}
+            : test.state === 'not_passed' ? 'Not passed this time. Take it again, or ask a person to review it under Previous tests.'
+              : 'Your result is under Previous tests.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <Link to={testLink(test.testId)} className={`${primary} inline-flex items-center`}>Take again</Link>
-        <a href="#results" className={`${secondary} inline-flex items-center`}>See my results</a>
+        <Link to="/student/tests?tab=previous" onClick={onClose} className={`${secondary} inline-flex items-center`}>See my results</Link>
         <button type="button" onClick={onClose} className="min-h-11 text-sm underline">Close</button>
       </div>
       {test.state === 'passed' && !seen && (
