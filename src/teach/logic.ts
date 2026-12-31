@@ -15,5 +15,11 @@ export function highlightParts(code: string, start: number, end: number): [strin
   return [code.slice(0, from), code.slice(from, to), code.slice(to)];
 }
 
+/** The code line (from 1) under the mouse. `top` is the distance from the editor's upper edge; nothing when no line is there. */
+export function lineAt(top: number, scrollTop: number, padding: number, lineHeight: number, lines: number): number | undefined {
+  const line = Math.floor((top + scrollTop - padding) / lineHeight) + 1;
+  return line >= 1 && line <= lines ? line : undefined;
+}
+
 /** Keeps the newest end of long program output. */
 export const tail = (text: string, most = 4000) => (text.length > most ? text.slice(-most) : text);

@@ -291,6 +291,7 @@ class TeachDoubtRequest(BaseModel):
     output: str = ""
     audioBase64: str = ""
     audioType: str = ""
+    actions: str = ""
 
 
 class TeachHearRequest(BaseModel):
@@ -303,12 +304,14 @@ class TeachReportRequest(BaseModel):
     lang: str = "en"
     topic: str | dict
     steps: list[dict] = Field(max_length=3)
+    videoBase64: str = ""
+    videoType: str = ""
 
 
 @app.post("/integrity/teach/doubt", dependencies=[Depends(require_key)])
 def teach_doubt(request: TeachDoubtRequest):
     return teach.doubt(request.lang, request.topic, request.stepTitle, request.code, request.notes,
-                       request.output, request.audioBase64, request.audioType)
+                       request.output, request.audioBase64, request.audioType, request.actions)
 
 
 @app.post("/integrity/teach/hear", dependencies=[Depends(require_key)])
@@ -318,7 +321,7 @@ def teach_hear(request: TeachHearRequest):
 
 @app.post("/integrity/teach/report", dependencies=[Depends(require_key)])
 def teach_report(request: TeachReportRequest):
-    return teach.report(request.lang, request.topic, request.steps)
+    return teach.report(request.lang, request.topic, request.steps, request.videoBase64, request.videoType)
 
 
 @app.post("/integrity/live-token", dependencies=[Depends(require_key)])

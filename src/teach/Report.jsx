@@ -35,7 +35,7 @@ export default function Report({ api, id, onBack }) {
       <button type="button" className={secondary} onClick={onBack}>Back to topics</button>
       {error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>}
       {!session && !error && <p role="status">Loading…</p>}
-      {session?.status === 'processing' && <p role="status" className={card}>Your report is being written…</p>}
+      {session?.status === 'processing' && <p role="status" className={card}>The AI is going through your recording and writing the report. This can take a minute or two…</p>}
       {session?.status === 'failed' && <p className={card}>The AI could not write a report this time. Your lesson is saved.</p>}
       {session?.status === 'open' && <p className={card}>This session was not finished.</p>}
       {report && (
@@ -47,6 +47,7 @@ export default function Report({ api, id, onBack }) {
           {list('Explained well', report.explained)}
           {list('What was wrong', report.mistakes)}
           {list('What you missed', report.missed)}
+          {list('What the AI noticed', report.noticed)}
         </article>
       )}
       {session?.steps?.map((step) => (
