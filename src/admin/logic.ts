@@ -1,6 +1,6 @@
 // Rules of the admin panel that need no browser.
 export type StudentRow = {
-  candidateCode: string; attempts: number; liveTests: number; peerSessions: number;
+  candidateCode: string; attempts: number; liveTests: number; lessons: number; peerSessions: number;
   passed: number; needsReview: number; lastActiveAt: string | null; analysed: boolean; score: number | null;
 };
 type View = { search: string; filter: string; sort: string };
@@ -11,7 +11,7 @@ export const hasTests = (s: StudentRow) => s.liveTests + s.peerSessions > 0;
 export const FILTERS: Record<string, { name: string; keep: (s: StudentRow) => boolean }> = {
   all: { name: 'All', keep: () => true },
   review: { name: 'Needs review', keep: (s) => s.needsReview > 0 },
-  recorded: { name: 'Live tests or peer sessions', keep: hasTests },
+  recorded: { name: 'Took a live test or taught', keep: (s) => hasTests(s) || s.lessons > 0 },
   unscored: { name: 'Not analysed', keep: (s) => hasTests(s) && !s.analysed },
 };
 

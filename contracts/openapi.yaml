@@ -748,6 +748,7 @@ paths:
                 - candidateCode
                 - attempts
                 - liveTests
+                - lessons
                 - peer
                 properties:
                   candidateCode:
@@ -762,11 +763,33 @@ paths:
                     items:
                       type: object
                       additionalProperties: true
+                  lessons:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
                   peer:
                     type: array
                     items:
                       type: object
                       additionalProperties: true
+  /api/admin/lessons/{id}/recording:
+    get:
+      summary: Recording of a Teach the AI lesson (reviewer)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
   /api/admin/live-tests/{id}/recording:
     get:
       summary: Recording of a live test (reviewer)

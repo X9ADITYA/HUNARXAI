@@ -4,6 +4,7 @@ import { card, primary, secondary, testName, useAction } from '../hiring/common'
 import BoardReplay from '../peer/BoardReplay';
 import Recordings from '../peer/Recordings';
 import ReportView from '../peer/ReportView';
+import { LessonDetails } from '../teach/Report';
 import LiveReplay from './LiveReplay';
 import { dateText, mayRecheck } from './logic';
 
@@ -19,6 +20,10 @@ const REVIEW = {
   requested: 'The student asked for a person to look at it.', approved: 'A person approved it: the badge is given.',
   declined: 'A person looked at it and did not approve it.', cleared: 'A reviewer cleared it: the test counts.',
   confirmed: 'A reviewer decided that it does not count.',
+};
+const LESSON = {
+  open: 'Started, not finished', processing: 'The AI is writing the report. This page updates by itself.',
+  ready: 'Finished', failed: 'Finished. The AI could not write a report.',
 };
 const REPORT = {
   none: 'No group, so there is no report.', processing: 'The report is not ready yet. This page updates by itself.',
@@ -38,7 +43,8 @@ export default function StudentPage({ code, call }) {
   useEffect(() => { window.scrollTo(0, 0); run(load); }, [load, run]);
   useEffect(() => { call('/api/hiring/tests').then((reply) => setCatalog(reply.tests), () => {}); }, [call]);
 
-  const waiting = student?.liveTests.some((t) => t.reviewStatus === 'processing') || student?.peer.some((p) => p.status === 'processing');
+  const waiting = student?.liveTests.some((t) => t.reviewStatus === 'processing') || student?.lessons.some((l) => l.status === 'processing')
+    || student?.peer.some((p) => p.status === 'processing');
   useEffect(() => {
     if (!waiting) return undefined;
     const timer = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, POLL_MS);
@@ -65,9 +71,14 @@ export default function StudentPage({ code, call }) {
           <Section title="Live code tests" empty="This student has not taken a live code test." items={student.liveTests}>
             {(test) => <LiveTest key={test.id} test={test} name={testName(catalog, test.testId)} call={call} onAgain={again} />}
           </Section>
-          <Section title="Group discussions" empty="This student has not joined a group discussion." items={student.peer}>
-            {(peer) => <Peer key={peer.sessionId} peer={peer} code={code} call={call} onAgain={again} />}
+          <Section title="Teach the AI" empty="This student has not taught the AI yet." items={student.lessons}>
+            {(lesson) => <Lesson key={lesson.id} lesson={lesson} call={call} />}
           </Section>
+          {student.peer.length > 0 && (
+            <Section title="Old group sessions" items={student.peer}>
+              {(peer) => <Peer key={peer.sessionId} peer={peer} code={code} call={call} onAgain={again} />}
+            </Section>
+          )}
           <button type="button" disabled={busy} onClick={() => run(load)} className="min-h-11 text-sm underline">Refresh</button>
         </>
       )}
@@ -93,7 +104,7 @@ function Analysis({ analysis, catalog, onRun }) {
           {!analysis.aiReviewed && <p className="font-bold text-[#8A5A00]">The AI was not available, so this text only repeats the numbers. You can run it again.</p>}
           {list('Strengths', analysis.strengths)}
           {list('To practise', analysis.toPractise)}
-          <p>Based on: {analysis.basedOn.map((item) => `${item.name === 'discussion' ? 'Group discussion' : testName(catalog, item.name)} ${item.score}%`).join(' · ')}</p>
+          <p>Based on: {analysis.basedOn.map((item) => `${item.name === 'discussion' ? 'Old group session' : testName(catalog, item.name)} ${item.score}%`).join(' · ')}</p>
           <p className="opacity-70">{dateText(analysis.at)}</p>
         </>
       ) : <p>Not analysed yet.</p>}
@@ -180,6 +191,29 @@ function LiveTest({ test, name, call, onAgain }) {
           The flags are replaced by the new result. The score stays the same.
         </Again>
       )}
+    </article>
+  );
+}
+
+function Lesson({ lesson, call }) {
+  const [film, setFilm] = useState(null);
+  const { busy, error, run } = useAction();
+  const load = () => run(async () => setFilm(URL.createObjectURL(await call(`/api/admin/lessons/${lesson.id}/recording`))));
+  useEffect(() => () => { if (film) URL.revokeObjectURL(film); }, [film]);
+  // Browser recordings do not say how long they are. Going to the end once makes the player find out.
+  const known = ({ currentTarget: shown }) => { if (!Number.isFinite(shown.duration)) shown.currentTime = 1e7; };
+  const found = ({ currentTarget: shown }) => { if (Number.isFinite(shown.duration)) shown.currentTime = 0; };
+  return (
+    <article className={`${card} space-y-3`}>
+      <div>
+        <h3 className="font-extrabold">{lesson.title}{lesson.report && ` · ${lesson.report.score}%`}{lesson.taught && <span className="text-[#0B7A55]"> · Badge earned</span>}</h3>
+        <p className="text-sm">{dateText(lesson.takenAt)} · {LESSON[lesson.status] ?? lesson.status}</p>
+      </div>
+      {film ? <video src={film} controls playsInline onLoadedMetadata={known} onDurationChange={found} aria-label="Recording of the lesson" className="w-full max-w-md rounded-xl bg-black" />
+        : lesson.hasRecording ? <button type="button" disabled={busy} onClick={load} className={secondary}>{busy ? 'Loading…' : 'Play the recording'}</button>
+          : <p className="text-sm">No recording was received.</p>}
+      {error && <p role="alert" className={problem}>{error}</p>}
+      <LessonDetails lesson={lesson} />
     </article>
   );
 }

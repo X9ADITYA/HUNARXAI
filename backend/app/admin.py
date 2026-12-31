@@ -15,7 +15,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import peer
+from app import peer, teach
 from app.auth import get_current_user
 from app.clock import utc_now
 from app.db import SessionLocal, get_db
@@ -24,7 +24,7 @@ from app.badges import REQUESTED, actions_done, test_state
 from app.hiring import LiveTestId
 from app.integrity_client import IntegrityUnavailable, integrity_post_sync
 from app.live_test import recording_path, review_recording_and_log
-from app.models import Answer, Attempt, LiveTest, PeerGroup, PeerMember, PeerSession, Score, StudentAnalysis, User
+from app.models import Answer, Attempt, LiveTest, PeerGroup, PeerMember, PeerSession, Score, StudentAnalysis, TeachSession, User
 from app.permissions import require_type
 from app.replay import replay_of
 from app.results import report_score, step_results, test_score
@@ -76,7 +76,7 @@ def _passed(test) -> bool:
 @router.get("/students")
 def students(db: Session = Depends(get_db), user: User = Depends(reviewer)):
     """One query per table; the rows are counted here."""
-    counts: dict[str, dict[str, int]] = defaultdict(lambda: dict.fromkeys(("attempts", "liveTests", "peerSessions", "passed", "needsReview"), 0))
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: dict.fromkeys(("attempts", "liveTests", "lessons", "peerSessions", "passed", "needsReview"), 0))
     active: dict[str, datetime] = {}
 
     def seen(user_id: str, *times: datetime | None) -> None:
@@ -101,6 +101,10 @@ def students(db: Session = Depends(get_db), user: User = Depends(reviewer)):
         mine["passed"] += _passed(row)
         mine["needsReview"] += row.review_status == REQUESTED
         seen(row.user_id, row.created_at, row.finished_at)
+    # Not the events: they can be large.
+    for row in db.execute(select(TeachSession.user_id, TeachSession.created_at)):
+        counts[row.user_id]["lessons"] += 1
+        seen(row.user_id, row.created_at)
     for row in db.execute(select(PeerMember.user_id, PeerMember.joined_at, PeerMember.last_seen_at)):
         counts[row.user_id]["peerSessions"] += 1
         seen(row.user_id, row.joined_at, row.last_seen_at)
@@ -135,6 +139,18 @@ def _live_test_reply(test: LiveTest) -> dict[str, Any]:
     }
 
 
+def _lesson_reply(lesson: TeachSession) -> dict[str, Any]:
+    """What the student said, wrote and pointed at in each step of Teach the AI."""
+    view = teach.session_view(lesson)
+    return {
+        "id": lesson.id, "title": view["topic"]["title"], "lang": lesson.lang, "takenAt": _iso(lesson.created_at),
+        "status": lesson.status, "taught": teach.is_taught(lesson.status, lesson.steps), "report": view["report"],
+        "steps": [{**step, "actions": teach.timeline(lesson.events, step["n"], "teach"),
+                   "answerActions": teach.timeline(lesson.events, step["n"], "answer")} for step in view["steps"]],
+        "hasRecording": teach.recording_file(lesson.id).exists(),
+    }
+
+
 def _peer_reply(db: Session, member: PeerMember, session: PeerSession) -> dict[str, Any]:
     group = db.get(PeerGroup, member.group_id) if member.group_id else None
     if group is not None:
@@ -156,6 +172,7 @@ def student_detail(candidate_code: CandidateCode, db: Session = Depends(get_db),
         .where(Attempt.user_id == student.id).order_by(Attempt.server_now.desc())
     ).all()
     tests = db.scalars(select(LiveTest).where(LiveTest.user_id == student.id).order_by(LiveTest.created_at.desc())).all()
+    lessons = db.scalars(select(TeachSession).where(TeachSession.user_id == student.id).order_by(TeachSession.created_at.desc())).all()
     joined = db.execute(
         select(PeerMember, PeerSession).join(PeerSession, PeerSession.id == PeerMember.session_id)
         .where(PeerMember.user_id == student.id).order_by(PeerSession.starts_at.desc())
@@ -165,6 +182,7 @@ def student_detail(candidate_code: CandidateCode, db: Session = Depends(get_db),
         "analysis": analysis_reply(db.get(StudentAnalysis, student.id)),
         "attempts": [_attempt_reply(attempt, score) for attempt, score in attempts],
         "liveTests": [_live_test_reply(test) for test in tests],
+        "lessons": [_lesson_reply(lesson) for lesson in lessons],
         "peer": [_peer_reply(db, member, session) for member, session in joined],
     }
 
@@ -190,6 +208,14 @@ def recording(live_test_id: LiveTestId, db: Session = Depends(get_db), user: Use
     if db.get(LiveTest, live_test_id) is None or not path.exists():
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     return FileResponse(path, media_type="video/webm")  # answers Range requests, so seeking works
+
+
+@router.get("/lessons/{id}/recording")
+def lesson_recording(session_id: teach.SessionId, db: Session = Depends(get_db), user: User = Depends(reviewer)):
+    path = teach.recording_file(session_id)
+    if db.get(TeachSession, session_id) is None or not path.exists():
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return FileResponse(path, media_type="video/webm")
 
 
 @router.get("/live-tests/{live_test_id}/replay")
