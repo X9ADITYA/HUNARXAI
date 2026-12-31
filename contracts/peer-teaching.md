@@ -187,16 +187,18 @@ vault and are never shown here. Every reply has `Cache-Control: no-store`.
 
 | Method and path | Reply |
 |---|---|
-| GET `/api/admin/students` | `{ students: [{ candidateCode, attempts, liveTests, peerSessions, passed, needsReview, lastActiveAt }] }` |
-| GET `/api/admin/students/{candidateCode}` | `{ candidateCode, attempts: [Attempt], liveTests: [LiveTest], peer: [Peer] }` |
+| GET `/api/admin/students` | `{ students: [{ candidateCode, attempts, liveTests, lessons, peerSessions, passed, needsReview, lastActiveAt }] }` |
+| GET `/api/admin/students/{candidateCode}` | `{ candidateCode, attempts: [Attempt], liveTests: [LiveTest], lessons: [Lesson], peer: [Peer] }` |
 | GET `/api/admin/live-tests/{id}/recording` | `video/webm`, whatever its review status |
+| GET `/api/admin/lessons/{id}/recording` | `video/webm` of a Teach the AI lesson |
 | POST `/api/admin/live-tests/{id}/recheck` | `{ id, status }`, runs the automatic check again |
 | POST `/api/admin/peer-sessions/{id}/students/{candidateCode}/recheck` | `{ status }`, makes that student's group report again |
 
-- `attempts`, `liveTests`, `peerSessions` in the list are counts. `passed` counts passed attempts and live tests that count
+- `attempts`, `liveTests`, `lessons`, `peerSessions` in the list are counts. `passed` counts passed attempts and live tests that count
   as passed. `needsReview` counts items waiting for a person. `lastActiveAt` may be null.
 - Attempt: `{ id, roleId, number, status, startedAt, total, breakdown }`, `total` null until scored.
 - LiveTest: `{ id, testId, createdAt, finishedAt, done, of, passed, reviewStatus, aiReviewed, flags, reviewNote, results: [{ id, prompt, passed, seconds, repeats }], hasRecording }`.
+- Lesson (Teach the AI): `{ id, title, lang, takenAt, status, taught, report, steps: [step of teach-ai.md + actions, answerActions], hasRecording }`.
 - Peer: `{ sessionId, track, startsAt, pace, status, report, audio: [as in reports], video: [as in reports] }`, `status` as the report status.
 - `recheck` of a live test is allowed for `clear` and `needs_review`, or `processing` that finished over 10 minutes ago. A person's
   decision (`cleared`, `confirmed`) is never overwritten: WRONG_STATE. Rechecks never change a score.

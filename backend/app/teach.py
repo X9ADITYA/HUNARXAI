@@ -103,6 +103,11 @@ def _folder(session_id: str) -> Path:
     return Path(get_settings().upload_dir) / "teach" / session_id
 
 
+def recording_file(session_id: str) -> Path:
+    """The joined camera recording. It exists once the lesson is finished."""
+    return _folder(session_id) / "recording.webm"
+
+
 def _clean(value: str, limit: int) -> str:
     return value.replace("\x00", "")[:limit]
 
@@ -111,7 +116,7 @@ def _topic(topic_id: str) -> dict[str, str]:
     return next(topic for topic in TOPICS if topic["id"] == topic_id)
 
 
-def _view(session: TeachSession) -> dict[str, Any]:
+def session_view(session: TeachSession) -> dict[str, Any]:
     steps = []
     for number, title in enumerate(STEP_TITLES, 1):
         state = session.steps.get(str(number), {})
@@ -121,7 +126,7 @@ def _view(session: TeachSession) -> dict[str, Any]:
             "steps": steps, "report": session.report if session.status == "ready" else None}
 
 
-def _is_taught(status: str, steps: dict[str, Any]) -> bool:
+def is_taught(status: str, steps: dict[str, Any]) -> bool:
     """Finished, and the student explained something in every step. Code alone is not teaching."""
     own = [" ".join(steps.get(str(n), {}).get(key, "") for key in ("heard", "notes", "answer"))
            for n in range(1, len(STEP_TITLES) + 1)]
@@ -131,7 +136,7 @@ def _is_taught(status: str, steps: dict[str, Any]) -> bool:
 def has_taught(db: Session, student_id: str) -> bool:
     # Only these two: the events of a session can be large.
     rows = db.execute(select(TeachSession.status, TeachSession.steps).where(TeachSession.user_id == student_id))
-    return any(_is_taught(status, steps) for status, steps in rows)
+    return any(is_taught(status, steps) for status, steps in rows)
 
 
 def _audio(upload: UploadFile | None) -> tuple[str, str] | None:
@@ -302,7 +307,7 @@ def _doubt_view(session_id: str, number: int, state: dict[str, Any]) -> dict[str
 
 def _video(session_id: str) -> str:
     """The joined recording as base64; empty when there is none or it is too large."""
-    path = _folder(session_id) / "recording.webm"
+    path = recording_file(session_id)
     try:
         if (path.stat().st_size + 2) // 3 * 4 > MAX_VIDEO_BASE64:
             return ""
@@ -326,7 +331,7 @@ def make_report(session_id: str) -> None:
     """Runs after the reply."""
     with SessionLocal() as db:
         session = db.get(TeachSession, session_id)
-        view, events = _view(session), session.events
+        view, events = session_view(session), session.events
     video = _video(session_id)
     body = {"lang": view["lang"], "topic": view["topic"]["title"],
             "steps": [{**{key: value for key, value in step.items() if key != "n"},
@@ -361,7 +366,7 @@ def start(payload: StartRequest, db: Session = Depends(get_db), user: User = Dep
                            lang=payload.lang, status="open", steps={}, events=[])
     db.add(session)
     db.commit()
-    return _view(session)
+    return session_view(session)
 
 
 @router.get("")
@@ -375,7 +380,7 @@ def history(db: Session = Depends(get_db), user: User = Depends(get_current_user
 
 @router.get("/{id}")
 def read(session_id: SessionId, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _view(_owned(db, session_id, user))
+    return session_view(_owned(db, session_id, user))
 
 
 @router.post("/{id}/events")
@@ -533,7 +538,7 @@ def finish(
         session.status = "processing"
         db.commit()
         background.add_task(make_report, session.id)
-    return _view(session)
+    return session_view(session)
 
 
 def register(app) -> None:

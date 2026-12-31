@@ -35,7 +35,6 @@ function Students({ call, view, setView }) {
     <div className="space-y-4">
       <nav aria-label="Reviewer pages" className="flex flex-wrap gap-4 text-sm font-bold text-[#2554E8] underline">
         <Link to="/reviewer">Review flagged tests</Link>
-        <Link to="/reviewer/peer">Peer teaching sessions</Link>
       </nav>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-bold">Search by code
@@ -71,7 +70,7 @@ function Students({ call, view, setView }) {
             <Link to={`/admin/students/${encodeURIComponent(s.candidateCode)}`} className={`${card} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 hover:border-[#2554E8]`}>
               <span className="w-28 font-extrabold">{s.candidateCode}</span>
               <span className="text-sm">
-                {plural(s.attempts, 'main test')} · {plural(s.liveTests, 'live test')} · {plural(s.peerSessions, 'peer session')}
+                {plural(s.attempts, 'main test')} · {plural(s.liveTests, 'live test')} · {plural(s.lessons, 'AI lesson')}{s.peerSessions > 0 && ` · ${plural(s.peerSessions, 'old group session')}`}
               </span>
               <span className="flex flex-wrap items-center gap-2 text-sm">
                 {s.analysed && s.score != null ? <b className="rounded-full bg-[#EBF1FF] px-2 py-0.5 text-[#1B3FB8]">Score {s.score}</b> : <span className="opacity-70">Not analysed</span>}

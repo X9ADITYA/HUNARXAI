@@ -19,9 +19,7 @@ const PAGES = {
   '/student/applications': lazy(() => import('./hiring/StudentApplications')),
   '/student/learn': lazy(() => import('./components/LearningPage')),
   '/student/profile': lazy(() => import('./hiring/ProfilePage')),
-  '/student/peer': lazy(() => import('./peer/PeerSessions')),
 };
-const MENU = { '/student/peer': '/student/tests' }; // which entry is open, when it has another address
 
 function loadStored(key, fallback) {
   try {
@@ -59,7 +57,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F4F7FF] text-[#1B2559] dark:bg-[#0D1429] dark:text-[#E8EDFF]">
-      <Sidebar current={MENU[path] ?? path} t={t} darkMode={darkMode} onToggleTheme={() => setDarkMode(!darkMode)} user={session?.user} />
+      <Sidebar current={path} t={t} darkMode={darkMode} onToggleTheme={() => setDarkMode(!darkMode)} user={session?.user} />
       <div className="flex min-h-screen min-w-0 flex-col pl-[64px] md:pl-[244px]">
         <TopWorkspaceBar t={t} onToggleLang={() => setLang(lang === 'en' ? 'hi' : 'en')} user={session?.user} onSignOut={signOut} />
         <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 pt-6 sm:px-8 sm:pt-8 lg:px-10">
