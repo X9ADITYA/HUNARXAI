@@ -59,3 +59,23 @@ Hindi means Hinglish: English for every coding word.
 | AI | `integrity/teach.py`, `integrity/test_teach.py`, route lines in `integrity/main.py` |
 | Server | `backend/app/teach.py`, `models.py` (new table only), migration `0012`, `main.py` (register the router), `backend/tests/test_teach.py` |
 | Screen | `src/teach/`, route `/student/teach` in `src/app/AppRoutes.jsx`, one link on `src/tests/TestsPage.jsx` |
+
+## The AI speaks, hears and sees (31 Dec)
+
+The AI asks each doubt aloud. Everything the student does is sent to it: speech, camera recording, mouse, highlights,
+typing, notes and run output, for the teaching part and for the answer to the doubt.
+
+- **Events.** `pointer` data is `{ x, y, area: "code" | "notes" | "terminal" | "other", line }`; `line` (from 1) only over
+  code. `step` data is `{ n, phase: "teach" | "answer" }`: `answer` is logged when the student starts recording the answer
+  or first types one. Other events keep their data. The page saves all waiting events before it calls `doubt`, `answer` and `finish`.
+- **Timeline.** The server turns the events of one phase into short plain text, one line each, for example
+  `12s pointed at line 2 for 3s: return sum(numbers) / len(numbers)`, `15s highlighted "len(numbers)"`, `20s changed the code`,
+  `31s ran the code`. At most 3000 characters. This text is `actions` (teach) and `answerActions` (answer).
+- **POST `/integrity/teach/doubt`** also takes `actions`, and replies `{ heard, question, audioBase64, audioType }`:
+  the question read aloud. Both are empty strings when no voice is available; the question then shows as text only.
+- **POST `/integrity/teach/report`** also takes `steps[].actions`, `steps[].answerActions`, `videoBase64` and `videoType`
+  (empty when there is no recording or it is too large), and also replies `noticed: [string]`: what the AI saw in the
+  mouse, highlights, notes and video. Without video the report is still written from the rest.
+- **POST `/api/teach/{id}/steps/{n}/doubt`** replies `{ heard, question, audio, audioType }` (`audio` is base64, may be
+  empty). The sound is kept as a file, so a repeated request gives the same sound.
+- `report` in a Session also has `noticed: [string]`; it is missing in older reports.

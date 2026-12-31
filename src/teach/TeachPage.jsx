@@ -70,7 +70,7 @@ function Pick({ api, wanted, onStart, onShow }) {
   const problem = error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>;
   return (
     <div className="space-y-4">
-      <p>Explain a piece of code as if you are the teacher. The AI is your student and asks a doubt after each of the three steps. <Link to="/student/tests" className="font-bold text-[#2554E8] underline">Back to Tests</Link></p>
+      <p>Explain a piece of code as if you are the teacher. The AI is your student. After each of the three steps it asks a doubt aloud, and you record your answer. <Link to="/student/tests" className="font-bold text-[#2554E8] underline">Back to Tests</Link></p>
       {!data && !error && <p role="status">Loading…</p>}
       {data && (
         <div className={`${card} space-y-3`}>
@@ -93,7 +93,7 @@ function Pick({ api, wanted, onStart, onShow }) {
           </label>
           <label className="flex gap-2 text-sm">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            I agree that my camera, voice, typing, mouse and highlights are recorded and saved for this lesson. It does not change any test score. A finished lesson gives the Teach the AI badge if I explain every step.
+            I agree that my camera, voice, typing, notes, mouse and highlights are recorded, saved and sent to an AI, which asks the doubts and writes my report. It does not change any test score. A finished lesson gives the Teach the AI badge if I explain every step.
           </label>
           <button type="button" className={primary} disabled={busy || !data.topics.some((topic) => topic.id === topicId) || !consent} onClick={start}>{busy ? 'Please wait…' : 'Start teaching'}</button>
         </div>
