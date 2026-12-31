@@ -1,6 +1,6 @@
 // Teach the AI: the student explains code by voice, typing and highlighting, and the AI asks doubts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { RolePage, card, field, primary, secondary, useAction } from '../hiring/common';
 import { teachApi } from './api';
 import Report from './Report';
@@ -19,23 +19,24 @@ export default function TeachPage() {
 function Teach({ call }) {
   const api = useMemo(() => teachApi(call), [call]);
   const [live, setLive] = useState(null); // { session, topic, stream }
-  const [shown, setShown] = useState(null); // session id whose report is open
+  const [params, setParams] = useSearchParams();
+  const [shown, setShown] = useState(params.get('report')); // session id whose report is open
 
   // The camera is released when the lesson ends or the page is left.
   useEffect(() => () => live?.stream.getTracks().forEach((track) => track.stop()), [live]);
 
   const done = useCallback((id) => { setLive(null); setShown(id); }, []);
   if (live) return <Workspace api={api} {...live} onDone={done} />;
-  if (shown) return <Report api={api} id={shown} onBack={() => setShown(null)} />;
-  return <Pick api={api} onStart={setLive} onShow={setShown} />;
+  if (shown) return <Report api={api} id={shown} onBack={() => { setShown(null); setParams({}, { replace: true }); }} />;
+  return <Pick api={api} wanted={params.get('topic')} onStart={setLive} onShow={setShown} />;
 }
 
 const STATUS = { open: 'Not finished', processing: 'Report is being written', ready: 'Report ready', failed: 'Saved, no report' };
 const dateText = (iso) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
-function Pick({ api, onStart, onShow }) {
+function Pick({ api, wanted, onStart, onShow }) {
   const [data, setData] = useState(null);
-  const [topicId, setTopicId] = useState('');
+  const [topicId, setTopicId] = useState(wanted ?? '');
   const [lang, setLang] = useState('en');
   const [consent, setConsent] = useState(false);
   const { busy, error, run } = useAction();
@@ -91,7 +92,7 @@ function Pick({ api, onStart, onShow }) {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             I agree that my camera, voice, typing, mouse and highlights are recorded and saved for this lesson. It does not change any test score or badge.
           </label>
-          <button type="button" className={primary} disabled={busy || !topicId || !consent} onClick={start}>{busy ? 'Please wait…' : 'Start teaching'}</button>
+          <button type="button" className={primary} disabled={busy || !data.topics.some((topic) => topic.id === topicId) || !consent} onClick={start}>{busy ? 'Please wait…' : 'Start teaching'}</button>
         </div>
       )}
       {problem}

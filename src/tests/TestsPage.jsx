@@ -1,19 +1,19 @@
 // Subject, then topic, then the types of test for it. Previous tests have a tab of their own.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Code2, Mic, Users } from 'lucide-react';
+import { ChevronRight, Code2, GraduationCap, Mic } from 'lucide-react';
 import { isOral } from '../test-lab/steps';
 import LiveReplay from '../admin/LiveReplay';
 import Submitted from './Submitted';
 import NextInJob from './NextInJob';
 import { Badge, RolePage, card, primary, secondary, testName, useAction } from '../hiring/common';
-import { DISCUSSION, liveStanding, skillGroups, talkStanding, testLink } from './logic';
+import { lessonStanding, lessonState, liveStanding, skillGroups, talkStanding, testLink } from './logic';
 import { topicsOf } from './topics';
 
 const STATE = {
   new: 'Not taken yet', passed: 'Passed', checking: 'Being checked', not_passed: 'Not passed yet',
   not_counted: 'A reviewer decided that it does not count', unfinished: 'Not finished',
-  done: 'Done', report: 'Your report is being written', not_judged: 'Too little speech to give a score',
+  done: 'Done', report: 'Your report is being written', not_judged: 'Too little speech to give a score', no_report: 'Saved, but the report could not be written',
 };
 const GOOD = ['passed', 'done'];
 const BADGE_TEXT = { passed: 'You have this badge', checking: 'This badge is being checked' };
@@ -22,7 +22,7 @@ const dateText = (iso) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium'
 const TYPES = {
   live: { Icon: Code2, name: { en: 'Live code test', hi: 'लाइव कोड टेस्ट' }, how: 'Hear each instruction, then point at or change the code before the timer ends.' },
   oral: { Icon: Mic, name: { en: 'Oral test', hi: 'ओरल टेस्ट' }, how: 'Look at a picture, hear the question and answer aloud.' },
-  talk: { Icon: Users, name: { en: 'Group discussion', hi: 'ग्रुप डिस्कशन' }, how: 'With a friend: teach, answer doubts and learn. An AI moderator leads it.' },
+  teach: { Icon: GraduationCap, name: { en: 'Teach the AI', hi: 'AI को पढ़ाइए' }, how: 'You are the teacher. Explain the code aloud, and the AI asks a doubt after each step.' },
 };
 const TEXT = {
   en: { tests: 'Tests', previous: 'Previous tests', none: 'You have not taken a test yet. Your scores will be here.', topics: (n) => `${n} ${n === 1 ? 'topic' : 'topics'}`, passed: (a, b) => `${a} of ${b} passed` },
@@ -36,14 +36,11 @@ function entriesOf(topic, results) {
     facts: `Level ${test.level} · ${test.minutes ?? 5} minutes · ${test.steps ?? 4} ${isOral(test.id) ? 'questions' : 'steps'}`,
     link: testLink(test.id), ...liveStanding(results.liveTests, test.id),
   }));
-  if (!topic.talk) return tests;
-  return [...tests, {
-    id: `talk-${topic.talk}`, type: 'talk', badge: DISCUSSION,
-    title: { python: 'Teach Python basics', web: 'Teach frontend and backend', data: 'Teach Python and SQL' }[topic.talk],
-    facts: topic.talk === 'python' ? '5 minutes to teach and 5 for doubts, each' : 'You choose the length',
-    link: `${testLink(DISCUSSION)}?track=${topic.talk}`,
-    ...talkStanding(results.discussions.filter((talk) => talk.track === topic.talk)),
-  }];
+  const lessons = results.lessonTopics.filter((lesson) => lesson.language === topic.teach).map((lesson) => ({
+    id: `teach-${lesson.id}`, type: 'teach', title: lesson.title, facts: '3 short steps, with a report at the end',
+    link: `/student/teach?topic=${lesson.id}`, ...lessonStanding(results.lessons, lesson.id),
+  }));
+  return [...tests, ...lessons];
 }
 
 const passedIn = (entries) => entries.filter((entry) => GOOD.includes(entry.state)).length;
@@ -62,8 +59,9 @@ function Tests({ call, lang }) {
   const [data, setData] = useState(null);
   const { busy, error, run } = useAction();
   const load = useCallback(() => run(async () => {
-    const [{ tests }, results, mine] = await Promise.all([call('/api/hiring/tests'), call('/api/results'), call('/api/hiring/badges')]);
-    setData({ catalog: tests, results, ...mine });
+    const [{ tests }, scores, mine, lessonTopics, lessons] = await Promise.all([
+      call('/api/hiring/tests'), call('/api/results'), call('/api/hiring/badges'), call('/api/teach/topics'), call('/api/teach')]);
+    setData({ catalog: tests, results: { ...scores, lessonTopics, lessons }, ...mine });
   }), [call, run]);
   useEffect(() => { load(); }, [load]);
 
@@ -94,7 +92,7 @@ function Tests({ call, lang }) {
       {latest && jobId && <NextInJob jobId={jobId} />}
       <nav aria-label={t.tests} className="inline-flex gap-1 rounded-2xl border border-[#DDE5FA] bg-white p-1">
         {tab('/student/tests', !previous, t.tests)}
-        {tab('/student/tests?tab=previous', previous, `${t.previous} (${tries.length + results.discussions.length})`)}
+        {tab('/student/tests?tab=previous', previous, `${t.previous} (${tries.length + results.discussions.length + given(results).length})`)}
       </nav>
       {previous ? <Previous tries={tries} results={results} catalog={catalog} call={call} onChanged={load} t={t} />
         : (
@@ -105,7 +103,7 @@ function Tests({ call, lang }) {
             {topic && <Types topic={topic} results={results} badges={badges} states={states} lang={lang} />}
           </>
         )}
-      <p className="text-sm">Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need. You can also <Link to="/student/teach" className="font-bold text-[#2554E8] underline">Teach the AI</Link>.</p>
+      <p className="text-sm">Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need.</p>
       {refresh}
     </div>
   );
@@ -149,15 +147,13 @@ function Subjects({ subjects, results, t, lang }) {
       {subjects.map((subject) => {
         const topics = topicsOf(subject);
         const entries = topics.flatMap((topic) => entriesOf(topic, results));
-        // One discussion can cover two topics; count it once.
-        const unique = [...new Map(entries.map((e) => [e.id, e])).values()];
         return (
           <li key={subject.id}>
             <Link to={`?skill=${subject.id}`} className={`${open} flex-col gap-3`}>
               <span className="flex items-center justify-between"><b className="font-display text-xl font-extrabold">{subject.title[lang]}</b><ChevronRight aria-hidden="true" className="text-[#2554E8]" /></span>
               <span className="flex-1 text-sm">{subject.about[lang]}</span>
               <span className="text-sm font-bold">{t.topics(topics.length)}</span>
-              <Progress done={passedIn(unique)} of={unique.length} label={t.passed(passedIn(unique), unique.length)} />
+              <Progress done={passedIn(entries)} of={entries.length} label={t.passed(passedIn(entries), entries.length)} />
             </Link>
           </li>
         );
@@ -227,17 +223,30 @@ function Types({ topic, results, badges, states, lang }) {
   );
 }
 
-const newestFirst = (tries, talks) => [...tries.map((test) => ({ test })), ...talks.map((talk) => ({ talk }))]
-  .sort((a, b) => Date.parse((b.test ?? b.talk).takenAt) - Date.parse((a.test ?? a.talk).takenAt));
+/** The lessons that were finished. */
+const given = (results) => results.lessons.filter((lesson) => lesson.status !== 'open');
+
+const when = (item) => Date.parse((item.test ?? item.talk ?? item.lesson).takenAt);
+const newestFirst = (tries, talks, lessons) => [
+  ...tries.map((test) => ({ test })), ...talks.map((talk) => ({ talk })), ...lessons.map((lesson) => ({ lesson })),
+].sort((a, b) => when(b) - when(a));
 
 function Previous({ tries, results, catalog, call, onChanged, t }) {
   return (
     <section id="results" aria-label={t.previous} className="space-y-3">
-      {!tries.length && !results.discussions.length && <p>{t.none}</p>}
+      {!tries.length && !results.discussions.length && !given(results).length && <p>{t.none}</p>}
       {results.analysis && <Feedback analysis={results.analysis} />}
-      {newestFirst(tries, results.discussions).map(({ test, talk }) => (test
+      {newestFirst(tries, results.discussions, given(results)).map(({ test, talk, lesson }) => (test
         ? <Try key={test.id} test={test} name={testName(catalog, test.testId) ?? 'Live code test'} call={call} onChanged={onChanged} />
-        : (
+        : lesson ? (
+          <article key={lesson.id} className={`${card} flex flex-wrap items-center justify-between gap-2`}>
+            <Summary title={`Teach the AI: ${lesson.title}`} at={lesson.takenAt} state={lessonState(lesson.status)} />
+            <span className="flex items-center gap-4">
+              <Link to={`/student/teach?report=${lesson.id}`} className="font-bold text-[#2554E8] underline">See report</Link>
+              <Score value={lesson.score} />
+            </span>
+          </article>
+        ) : (
           <article key={talk.sessionId} className={`${card} flex flex-wrap items-center justify-between gap-2`}>
             <Summary title={`Group discussion: ${talk.subjects.map((s) => s.en).join(' + ')}`} at={talk.takenAt} state={talkStanding([talk]).state} />
             <span className="flex items-center gap-4">
