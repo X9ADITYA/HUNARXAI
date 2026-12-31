@@ -11,7 +11,10 @@ After each step the AI asks one doubt like a learner. At the end there is a repo
   loaded from its CDN). The server never runs it.
 - Speech is turned into text on the server with the existing code in `integrity/hearing.py`,
   never with the browser's speech recognition.
-- The report never changes a test score or gives or removes a badge.
+- The report never changes a test score.
+- A finished lesson gives the Teach the AI badge when the student said or typed at least 10 words in each step.
+  The report's score does not decide it. The badge id is `discussion`: it took the place of the group
+  discussion badge, and those who earned it with a discussion keep it.
 - If the AI is unreachable: the doubt is a fixed question for that step, and the report is `failed`.
   The session is still saved.
 

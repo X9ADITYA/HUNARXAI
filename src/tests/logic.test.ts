@@ -27,8 +27,8 @@ describe('tests page', () => {
 describe('a job as a list of tests', () => {
   it('links each step back to the job', () => {
     expect(testLink('sql-1', 'job_1')).toBe('/student/live-test?test=sql-1&job=job_1');
-    expect(testLink('discussion', 'job_1')).toBe('/student/peer?job=job_1');
-    expect(testLink('discussion')).toBe('/student/peer');
+    expect(testLink('discussion', 'job_1')).toBe('/student/teach?job=job_1');
+    expect(testLink('discussion')).toBe('/student/teach');
   });
   it('knows what comes next', () => {
     expect(nextStep({ id: 'j', toTake: ['sql-1'] })).toBe('take');

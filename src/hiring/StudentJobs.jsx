@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { DISCUSSION, jobFirst, nextStep, testLink } from '../tests/logic';
+import { TEACH_BADGE, jobFirst, nextStep, testLink } from '../tests/logic';
 import { Badge, RolePage, card, jobLine, primary, testName, useAction } from './common';
 
 const STATE = { passed: 'Earned', checking: 'Being checked', not_passed: 'Not earned yet' };
@@ -80,7 +80,7 @@ function JobCard({ job, data, busy, marked, onApply }) {
         <div className="space-y-3 rounded-xl bg-[#EBF1FF] p-3">
           <h3 className="text-sm font-extrabold">{job.toTake.length === 1 ? 'One test left for this job' : `${job.toTake.length} tests left for this job`}</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
-            {job.toTake.map((id) => <li key={id}>{id === DISCUSSION ? 'Group discussion with another student' : testName(data.catalog, id)}</li>)}
+            {job.toTake.map((id) => <li key={id}>{id === TEACH_BADGE ? 'Teach the AI: explain a piece of code' : testName(data.catalog, id)}</li>)}
           </ol>
           <Link to={testLink(job.toTake[0], job.id)} className={`${primary} inline-flex items-center`}>Start next test</Link>
         </div>

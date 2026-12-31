@@ -6,7 +6,8 @@ Nothing is stored. A badge disappears by itself if a reviewer stops a test from 
   also covers the lower ones, so SQL level 2 is enough for a job that asks for level 1.
 - A person can approve a try whose score was too low, when the student asks for it.
 - A count badge ("tests-2") is for passing that many different tests.
-- The discussion badge is for finishing a group discussion. The AI's percent there never decides it.
+- The Teach the AI badge is for finishing a lesson (or, earlier, a group discussion). The AI's score never
+  decides it. Its id is still "discussion", so jobs that ask for it and students who have it keep it.
 """
 from typing import Any
 
@@ -16,7 +17,7 @@ COUNTS = ("clear", "cleared")  # review states in which a passed test can be use
 APPROVED = "approved"  # a person gave the badge although the score was too low; the score stays as it is
 REQUESTED = "requested"  # the student asked for that person: the only way to a human review
 WAITING = ("processing", REQUESTED)
-DISCUSSION = "discussion"
+DISCUSSION = "discussion"  # shown as "Teach the AI"
 SKILLS = {"sql": "SQL", "javascript": "JavaScript", "datastructures": "Data structures"}  # names that are not just a capital letter
 
 
@@ -64,8 +65,8 @@ def all_badges(tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
         })
     badges.append({
         "id": DISCUSSION, "kind": "discussion",
-        "title": {"en": "Group discussion", "hi": "ग्रुप डिस्कशन"},
-        "about": {"en": "Taught a topic to another student, live", "hi": "दूसरे छात्र को लाइव एक विषय पढ़ाया"},
+        "title": {"en": "Teach the AI", "hi": "AI को पढ़ाइए"},
+        "about": {"en": "Explained code aloud and answered doubts about it", "hi": "कोड बोलकर समझाया और उस पर डाउट के जवाब दिए"},
     })
     return badges
 
@@ -99,7 +100,7 @@ def top_badges(tests: list[dict[str, Any]], states: dict[str, str]) -> list[str]
 
 
 def tests_to_take(tests: list[dict[str, Any]], wanted: list[str], states: dict[str, str], each: dict[str, str]) -> list[str]:
-    """What a student still has to take for a job, in order: test ids, then the discussion.
+    """What a student still has to take for a job, in order: test ids, then Teach the AI.
 
     A test that waits for its check is not asked for again, and one level covers the lower ones.
     """
