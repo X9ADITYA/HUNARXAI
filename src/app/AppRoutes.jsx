@@ -14,6 +14,7 @@ const PeerRoom = lazy(() => import('../peer/PeerRoom.jsx'));
 const QuickTry = import.meta.env.DEV ? lazy(() => import('../peer/QuickTry.jsx')) : null;
 const ReviewerPeer = lazy(() => import('../peer/ReviewerPeer.jsx'));
 const AdminPage = lazy(() => import('../admin/AdminPage.jsx'));
+const TeachPage = lazy(() => import('../teach/TeachPage.jsx'));
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false };
@@ -95,6 +96,7 @@ export const appRoutes = [
   { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
   { path: '/login', element: pageElement('Login', LoginPage) },
   { path: '/student/live-test', element: pageElement('Live code test', LiveTestPage) },
+  { path: '/student/teach', element: pageElement('Teach the AI', TeachPage) },
   // Development only: one person plays both students.
   ...(import.meta.env.DEV ? [{ path: '/student/peer/try', element: pageElement('Try peer teaching alone', QuickTry) }] : []),
   { path: '/student/peer/:sessionId', element: pageElement('Peer teaching room', PeerRoom) },
@@ -133,7 +135,7 @@ export default function AppRoutes() {
     };
   }, []);
 
-  const onTestOrVivaPage = /^\/student\/(?:live-test|peer\/[^/]+|attempts\/[^/]+(?:\/viva)?)$/.test(
+  const onTestOrVivaPage = /^\/student\/(?:live-test|teach|peer\/[^/]+|attempts\/[^/]+(?:\/viva)?)$/.test(
     location.pathname
   );
 

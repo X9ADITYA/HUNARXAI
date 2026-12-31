@@ -1,0 +1,90 @@
+# Puts the pushed commit online: tests first, then the servers, then the website.
+# Start it by pushing to abhishek/deploy. One-time setup: scripts/setup-cloud-deploy.ps1.
+name: Deploy
+
+on:
+  push:
+    branches: [abhishek/deploy]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two deploys at once, and never stop one halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  ADDRESS: hunarx-9329.eastasia.cloudapp.azure.com
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  servers:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$HOSTS" ] || { echo "Run scripts/setup-cloud-deploy.ps1 first."; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+      # The server keeps its own .env: settings are changed from the owner's PC.
+      - name: Send the code and rebuild
+        run: |
+          git archive --format=tar.gz -o hunarx.tar.gz HEAD .dockerignore backend integrity contracts deploy
+          scp hunarx.tar.gz "azureuser@$ADDRESS:hunarx.tar.gz"
+          ssh "azureuser@$ADDRESS" 'set -e; tar -xzf hunarx.tar.gz -C hunarx; cd hunarx/deploy/azure; test -f .env; sudo docker compose up -d --build'
+      # /health answers 503 while Judge0 is missing, so look at the parts.
+      - name: Check the servers
+        run: |
+          for i in $(seq 30); do
+            body=$(curl -sS "https://$ADDRESS/health" || true)
+            echo "$body"
+            echo "$body" | jq -e '.database == "ok" and .worker == "ok"' >/dev/null 2>&1 && exit 0
+            sleep 5
+          done
+          exit 1
+
+  website:
+    needs: servers
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Skip without a Firebase key
+        if: env.FIREBASE_KEY == ''
+        run: echo "::warning::The website was not deployed. Add the FIREBASE_SERVICE_ACCOUNT secret."
+      - uses: actions/checkout@v4
+        if: env.FIREBASE_KEY != ''
+      - uses: actions/setup-node@v4
+        if: env.FIREBASE_KEY != ''
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build
+        if: env.FIREBASE_KEY != ''
+        env:
+          VITE_USE_MOCKS: 'false'
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: |
+          [ -n "$VITE_FIREBASE_API_KEY" ] || { echo "The VITE_FIREBASE_* variables are missing."; exit 1; }
+          export VITE_API_URL="https://$ADDRESS"
+          npm ci
+          npm run build
+      - name: Publish
+        if: env.FIREBASE_KEY != ''
+        run: |
+          printf '%s' "$FIREBASE_KEY" > "$RUNNER_TEMP/firebase.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase.json" npx --yes firebase-tools@15 deploy --only hosting --project hunarx-96baa

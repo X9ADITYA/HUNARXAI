@@ -1,0 +1,14 @@
+.badge-party { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: rgb(14 22 56 / .72); animation: party-in .3s both; }
+.badge-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .75rem; margin: 1rem; padding: 2rem 3rem; border-radius: 1.5rem; background: #fff; color: #1b2559; text-align: center; animation: card-pop .6s .1s cubic-bezier(.3, 1.6, .5, 1) both; }
+.badge-medal { display: grid; place-items: center; width: 8.5rem; height: 8.5rem; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 28%, #ffe08a, #ffb520 55%, #d98200); animation: medal-spin 1s .25s cubic-bezier(.3, 1.4, .5, 1) both, medal-glow 1.6s 1.25s ease-in-out infinite; }
+/* Confetti: each piece gets its own place and delay from --n. */
+.badge-party i { position: absolute; top: -5%; left: calc(var(--n) * 4.2% + 1%); width: .6rem; height: 1rem; background: hsl(calc(var(--n) * 47) 85% 60%); animation: fall 2.6s calc(var(--n) * -.37s) linear infinite; }
+@keyframes party-in { from { opacity: 0; } }
+@keyframes card-pop { from { opacity: 0; transform: scale(.5); } }
+@keyframes medal-spin { from { transform: rotateY(720deg) scale(.2); } }
+@keyframes medal-glow { 50% { box-shadow: 0 0 0 18px rgb(255 181 32 / .25); } }
+@keyframes fall { to { transform: translateY(115vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .badge-party, .badge-card, .badge-medal { animation: none; }
+  .badge-party i { display: none; }
+}
