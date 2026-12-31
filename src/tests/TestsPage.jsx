@@ -1,14 +1,14 @@
-// Every test under its skill, and the student's own results.
+// Subject, then topic, then the types of test for it. Previous tests have a tab of their own.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Mic, Code2, Users } from 'lucide-react';
+import { ChevronRight, Code2, Mic, Users } from 'lucide-react';
 import { isOral } from '../test-lab/steps';
 import LiveReplay from '../admin/LiveReplay';
 import Submitted from './Submitted';
 import NextInJob from './NextInJob';
-import FilterChips from '../components/FilterChips';
 import { Badge, RolePage, card, primary, secondary, testName, useAction } from '../hiring/common';
-import { DISCUSSION, TEACHING, liveStanding, skillGroups, talkStanding, testLink } from './logic';
+import { DISCUSSION, liveStanding, skillGroups, talkStanding, testLink } from './logic';
+import { topicsOf } from './topics';
 
 const STATE = {
   new: 'Not taken yet', passed: 'Passed', checking: 'Being checked', not_passed: 'Not passed yet',
@@ -16,45 +16,49 @@ const STATE = {
   done: 'Done', report: 'Your report is being written', not_judged: 'Too little speech to give a score',
 };
 const GOOD = ['passed', 'done'];
+const BADGE_TEXT = { passed: 'You have this badge', checking: 'This badge is being checked' };
 const dateText = (iso) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
-const TALKS = [
-  { track: 'python', title: 'Python basics' },
-  { track: 'web', title: 'Frontend and backend topics' },
-  { track: 'data', title: 'Python and SQL topics' },
-];
+const TYPES = {
+  live: { Icon: Code2, name: { en: 'Live code test', hi: 'लाइव कोड टेस्ट' }, how: 'Hear each instruction, then point at or change the code before the timer ends.' },
+  oral: { Icon: Mic, name: { en: 'Oral test', hi: 'ओरल टेस्ट' }, how: 'Look at a picture, hear the question and answer aloud.' },
+  talk: { Icon: Users, name: { en: 'Group discussion', hi: 'ग्रुप डिस्कशन' }, how: 'With a friend: teach, answer doubts and learn. An AI moderator leads it.' },
+};
+const TEXT = {
+  en: { tests: 'Tests', previous: 'Previous tests', none: 'You have not taken a test yet. Your scores will be here.', topics: (n) => `${n} ${n === 1 ? 'topic' : 'topics'}`, passed: (a, b) => `${a} of ${b} passed` },
+  hi: { tests: 'टेस्ट', previous: 'पिछले टेस्ट', none: 'आपने अभी कोई टेस्ट नहीं दिया है। आपके स्कोर यहाँ दिखेंगे।', topics: (n) => `${n} टॉपिक`, passed: (a, b) => `${b} में से ${a} पास` },
+};
 
-/** What the cards of one skill show. A new kind of test only has to be added here. */
-function cardsOf(group, results) {
-  if (group.id === TEACHING.id) {
-    return TALKS.map(({ track, title }) => ({
-      id: track, badge: DISCUSSION, Icon: Users, kind: 'Group discussion', title,
-      facts: ['With another student', track === 'python' ? '5 minutes to teach, 5 for doubts, each' : 'You choose the length'],
-      about: 'Teach one topic, learn one, and answer questions. An AI moderator leads it.',
-      link: `/student/peer?track=${track}`,
-      ...talkStanding(results.discussions.filter((talk) => talk.track === track)),
-    }));
-  }
-  return group.tests.map((test) => ({
-    id: test.id, badge: test.badge?.id ?? test.badge ?? test.id, Icon: isOral(test.id) ? Mic : Code2, kind: isOral(test.id) ? 'Oral test' : 'Live code test', title: test.title.en,
-    facts: [`Level ${test.level}`, `${test.minutes ?? 5} minutes`, `${test.steps ?? 4} ${isOral(test.id) ? 'questions' : 'steps'}`],
-    about: test.about?.en ?? 'Listen, then select or type in the code before the timer ends.',
-    link: testLink(test.id),
-    ...liveStanding(results.liveTests, test.id),
+/** Every test there is for a topic, each with the student's standing in it. */
+function entriesOf(topic, results) {
+  const tests = topic.tests.map((test) => ({
+    id: test.id, type: isOral(test.id) ? 'oral' : 'live', badge: test.id, title: test.title.en,
+    facts: `Level ${test.level} · ${test.minutes ?? 5} minutes · ${test.steps ?? 4} ${isOral(test.id) ? 'questions' : 'steps'}`,
+    link: testLink(test.id), ...liveStanding(results.liveTests, test.id),
   }));
+  if (!topic.talk) return tests;
+  return [...tests, {
+    id: `talk-${topic.talk}`, type: 'talk', badge: DISCUSSION,
+    title: { python: 'Teach Python basics', web: 'Teach frontend and backend', data: 'Teach Python and SQL' }[topic.talk],
+    facts: topic.talk === 'python' ? '5 minutes to teach and 5 for doubts, each' : 'You choose the length',
+    link: `${testLink(DISCUSSION)}?track=${topic.talk}`,
+    ...talkStanding(results.discussions.filter((talk) => talk.track === topic.talk)),
+  }];
 }
 
-export default function TestsPage({ inApp }) {
+const passedIn = (entries) => entries.filter((entry) => GOOD.includes(entry.state)).length;
+
+export default function TestsPage({ inApp, lang = 'en' }) {
   return (
     <RolePage role="student" demoUser="student-a" title="Tests" inApp={inApp}>
-      {(call) => <Tests call={call} />}
+      {(call) => <Tests call={call} lang={lang} />}
     </RolePage>
   );
 }
 
-function Tests({ call }) {
+function Tests({ call, lang }) {
+  const t = TEXT[lang];
   const [params, setParams] = useSearchParams();
-  const skill = params.get('skill') ?? '';
   const [data, setData] = useState(null);
   const { busy, error, run } = useAction();
   const load = useCallback(() => run(async () => {
@@ -66,39 +70,174 @@ function Tests({ call }) {
   const problem = error && <p role="alert" className="text-sm font-bold text-[#D94618]">{error}</p>;
   const refresh = <button type="button" disabled={busy} onClick={load} className="min-h-11 text-sm underline">Refresh</button>;
   if (!data) return problem ? <>{problem}{refresh}</> : <p role="status">Loading…</p>;
+
   const { catalog, results, badges, states } = data;
-  const groups = skillGroups(catalog);
-  const only = groups.filter((group) => group.id === skill);
+  const subjects = skillGroups(catalog);
+  const subject = subjects.find((s) => s.id === params.get('skill'));
+  const topics = subject ? topicsOf(subject) : [];
+  const topic = topics.find((x) => x.id === params.get('topic'));
+  const previous = params.get('tab') === 'previous';
   const tries = results.liveTests.filter((test) => test.state !== 'unfinished');
   const latest = params.has('submitted') ? tries[0] : null; // newest first
   const jobId = params.get('job');
+  const tab = (to, on, label) => (
+    <Link to={to} aria-current={on ? 'page' : undefined}
+      className={`inline-flex min-h-11 items-center rounded-xl px-4 font-bold ${on ? 'bg-[#2554E8] text-white' : 'text-[#2554E8]'}`}>{label}</Link>
+  );
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {problem}
       {latest && (
         <Submitted test={latest} name={testName(catalog, latest.testId)} badge={badges.find((b) => b.id === latest.testId)}
           load={load} onClose={() => setParams({}, { replace: true })} />
       )}
       {latest && jobId && <NextInJob jobId={jobId} />}
-      <p>Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need. <a href="#results" className="font-bold text-[#2554E8] underline">See my results</a></p>
-      <FilterChips label="Skill" options={groups.map((group) => [group.id, group.title.en])} value={only.length ? skill : ''}
-        onChange={(id) => setParams(id ? { skill: id } : {}, { replace: true })} />
-      {(only.length ? only : groups).map((group) => (
-        <section key={group.id} aria-label={group.title.en} className="space-y-3">
-          <div>
-            <h2 className="font-display text-xl font-extrabold">{group.title.en}</h2>
-            <p className="text-sm">{group.about.en}</p>
-          </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {cardsOf(group, results).map((test) => <TestCard key={test.id} test={test} badge={badges.find((b) => b.id === test.badge)} state={states[test.badge]} />)}
-          </ul>
-        </section>
-      ))}
-      <section id="results" className="scroll-mt-24 space-y-3">
-        <h2 className="font-display text-xl font-extrabold">My results</h2>
-        {!tries.length && !results.discussions.length && <p>You have not taken a test yet. Your scores will be here.</p>}
-        {results.analysis && <Feedback analysis={results.analysis} />}
-        {results.discussions.map((talk) => (
+      <nav aria-label={t.tests} className="inline-flex gap-1 rounded-2xl border border-[#DDE5FA] bg-white p-1">
+        {tab('/student/tests', !previous, t.tests)}
+        {tab('/student/tests?tab=previous', previous, `${t.previous} (${tries.length + results.discussions.length})`)}
+      </nav>
+      {previous ? <Previous tries={tries} results={results} catalog={catalog} call={call} onChanged={load} t={t} />
+        : (
+          <>
+            {subject && <Trail subject={subject} topic={topic} t={t} lang={lang} />}
+            {!subject && <Subjects subjects={subjects} results={results} t={t} lang={lang} />}
+            {subject && !topic && <Topics subject={subject} topics={topics} results={results} t={t} lang={lang} />}
+            {topic && <Types topic={topic} results={results} badges={badges} states={states} lang={lang} />}
+          </>
+        )}
+      <p className="text-sm">Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need.</p>
+      {refresh}
+    </div>
+  );
+}
+
+function Trail({ subject, topic, t, lang }) {
+  const link = 'inline-flex min-h-11 items-center font-bold text-[#2554E8] underline';
+  return (
+    <nav aria-label="Where you are" className="flex flex-wrap items-center gap-2 text-sm">
+      <Link to="/student/tests" className={link}>{t.tests}</Link>
+      <ChevronRight size={16} aria-hidden="true" />
+      {topic ? <Link to={`?skill=${subject.id}`} className={link}>{subject.title[lang]}</Link> : <b>{subject.title[lang]}</b>}
+      {topic && <><ChevronRight size={16} aria-hidden="true" /><b>{topic.title[lang]}</b></>}
+    </nav>
+  );
+}
+
+const Progress = ({ done, of, label }) => (
+  <span className="block space-y-1">
+    <span className="block h-2 overflow-hidden rounded-full bg-[#DDE5FA]">
+      <span className="block h-full rounded-full bg-[#0EA874]" style={{ width: `${of ? (100 * done) / of : 0}%` }} />
+    </span>
+    <span className="block text-xs text-[#475586]">{label}</span>
+  </span>
+);
+
+const Kinds = ({ entries, lang }) => (
+  <span className="flex flex-wrap gap-2">
+    {[...new Set(entries.map((e) => e.type))].map((type) => {
+      const { Icon, name } = TYPES[type];
+      return <span key={type} className="inline-flex items-center gap-1 rounded-full bg-[#EBF1FF] px-2.5 py-1 text-xs font-bold text-[#2554E8]"><Icon size={14} aria-hidden="true" />{name[lang]}</span>;
+    })}
+  </span>
+);
+
+const open = `${card} flex h-full w-full hover:border-[#2554E8]`;
+
+function Subjects({ subjects, results, t, lang }) {
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {subjects.map((subject) => {
+        const topics = topicsOf(subject);
+        const entries = topics.flatMap((topic) => entriesOf(topic, results));
+        // One discussion can cover two topics; count it once.
+        const unique = [...new Map(entries.map((e) => [e.id, e])).values()];
+        return (
+          <li key={subject.id}>
+            <Link to={`?skill=${subject.id}`} className={`${open} flex-col gap-3`}>
+              <span className="flex items-center justify-between"><b className="font-display text-xl font-extrabold">{subject.title[lang]}</b><ChevronRight aria-hidden="true" className="text-[#2554E8]" /></span>
+              <span className="flex-1 text-sm">{subject.about[lang]}</span>
+              <span className="text-sm font-bold">{t.topics(topics.length)}</span>
+              <Progress done={passedIn(unique)} of={unique.length} label={t.passed(passedIn(unique), unique.length)} />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Topics({ subject, topics, results, t, lang }) {
+  return (
+    <ul className="space-y-3">
+      {topics.map((topic) => {
+        const entries = entriesOf(topic, results);
+        return (
+          <li key={topic.id}>
+            <Link to={`?skill=${subject.id}&topic=${topic.id}`} className={`${open} items-center gap-4`}>
+              <span className="min-w-0 flex-1 space-y-2">
+                <b className="block font-display text-lg font-extrabold">{topic.title[lang]}</b>
+                <Kinds entries={entries} lang={lang} />
+              </span>
+              <span className="w-28 shrink-0"><Progress done={passedIn(entries)} of={entries.length} label={t.passed(passedIn(entries), entries.length)} /></span>
+              <ChevronRight aria-hidden="true" className="shrink-0 text-[#2554E8]" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Types({ topic, results, badges, states, lang }) {
+  const entries = entriesOf(topic, results);
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {Object.entries(TYPES).map(([type, { Icon, name, how }]) => {
+        const mine = entries.filter((entry) => entry.type === type);
+        if (!mine.length) return null;
+        return (
+          <section key={type} aria-label={name[lang]} className={`${card} space-y-3`}>
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-extrabold"><Icon size={20} aria-hidden="true" className="text-[#2554E8]" />{name[lang]}</h2>
+              <p className="text-sm">{how}</p>
+            </div>
+            <ul className="divide-y divide-[#DDE5FA] border-t border-[#DDE5FA]">
+              {mine.map((entry) => {
+                const badge = badges.find((b) => b.id === entry.badge);
+                const state = states[entry.badge] ?? 'not_passed';
+                return (
+                  <li key={entry.id} className="space-y-2 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div><h3 className="font-extrabold">{entry.title}</h3><p className="text-sm">{entry.facts}</p></div>
+                      <Score value={entry.score} />
+                    </div>
+                    {badge && <p className="flex flex-wrap items-center gap-2 text-sm"><Badge badge={badge} state={state} />{BADGE_TEXT[state] ?? 'Pass to earn this badge'}</p>}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-sm font-bold ${GOOD.includes(entry.state) ? 'text-[#0B7A55]' : 'text-[#475586]'}`}>{STATE[entry.state]}</span>
+                      <Link to={entry.link} className={`${primary} inline-flex items-center`}>{entry.state === 'new' ? 'Start' : 'Take again'}</Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+const newestFirst = (tries, talks) => [...tries.map((test) => ({ test })), ...talks.map((talk) => ({ talk }))]
+  .sort((a, b) => Date.parse((b.test ?? b.talk).takenAt) - Date.parse((a.test ?? a.talk).takenAt));
+
+function Previous({ tries, results, catalog, call, onChanged, t }) {
+  return (
+    <section id="results" aria-label={t.previous} className="space-y-3">
+      {!tries.length && !results.discussions.length && <p>{t.none}</p>}
+      {results.analysis && <Feedback analysis={results.analysis} />}
+      {newestFirst(tries, results.discussions).map(({ test, talk }) => (test
+        ? <Try key={test.id} test={test} name={testName(catalog, test.testId) ?? 'Live code test'} call={call} onChanged={onChanged} />
+        : (
           <article key={talk.sessionId} className={`${card} flex flex-wrap items-center justify-between gap-2`}>
             <Summary title={`Group discussion: ${talk.subjects.map((s) => s.en).join(' + ')}`} at={talk.takenAt} state={talkStanding([talk]).state} />
             <span className="flex items-center gap-4">
@@ -106,34 +245,8 @@ function Tests({ call }) {
               <Score value={talk.score} />
             </span>
           </article>
-        ))}
-        {tries.map((test) => <Try key={test.id} test={test} name={testName(catalog, test.testId)} call={call} onChanged={load} />)}
-      </section>
-      {refresh}
-    </div>
-  );
-}
-
-const BADGE_TEXT = { passed: 'You have this badge', checking: 'This badge is being checked' };
-
-function TestCard({ test: { Icon, ...test }, badge, state = 'not_passed' }) {
-  return (
-    <li className={`${card} flex flex-col gap-3`}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="flex items-center gap-1.5 text-xs font-bold text-[#2554E8]"><Icon size={16} aria-hidden="true" />{test.kind}</p>
-          <h3 className="font-extrabold">{test.title}</h3>
-          <p className="text-sm">{test.facts.join(' · ')}</p>
-        </div>
-        <Score value={test.score} />
-      </div>
-      <p className="flex-1 text-sm">{test.about}</p>
-      {badge && <p className="flex flex-wrap items-center gap-2 text-sm font-bold"><Badge badge={badge} state={state} />{BADGE_TEXT[state] ?? 'Pass to earn this badge'}</p>}
-      <div className="flex items-center justify-between gap-2">
-        <span className={`text-sm font-bold ${GOOD.includes(test.state) ? 'text-[#0B7A55]' : 'text-[#475586]'}`}>{STATE[test.state]}</span>
-        <Link to={test.link} className={`${primary} inline-flex items-center`}>{test.state === 'new' ? 'Start' : 'Take again'}</Link>
-      </div>
-    </li>
+        )))}
+    </section>
   );
 }
 
