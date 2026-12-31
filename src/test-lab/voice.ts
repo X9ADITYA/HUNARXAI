@@ -5,6 +5,9 @@ import type { Lang } from './steps';
 import { PCM_WORKLET } from './pcm';
 
 const ready = new Map<string, Promise<string | null>>();
+// The host lets browsers keep a recording for a year, and its name depends only on the
+// sentence. Raise this after recording a sentence again, or they keep the old sound.
+const TAKE = 2;
 let playing: { audio: HTMLAudioElement; end: () => void } | null = null;
 
 /** The file name make_audio.py gives this sentence. */
@@ -18,7 +21,7 @@ export function preload(text: string, lang: Lang): Promise<string | null> {
   const key = `${lang}:${text}`;
   if (!ready.has(key)) {
     ready.set(key, (async () => {
-      const reply = await fetch(`${import.meta.env.BASE_URL}audio/${await audioName(lang, text)}`);
+      const reply = await fetch(`${import.meta.env.BASE_URL}audio/${await audioName(lang, text)}?v=${TAKE}`);
       // A single-page host answers a missing file with its HTML page.
       if (!reply.ok || !reply.headers.get('content-type')?.startsWith('audio/')) throw new Error('no recording');
       return URL.createObjectURL(await reply.blob());
