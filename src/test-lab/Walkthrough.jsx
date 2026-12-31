@@ -189,6 +189,14 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
   const submitSelected = () => {
     if (canSubmit && !busy.current) submitPlace(selected);
   };
+  // Typing is also checked by itself; the button says so when it is not right yet.
+  const submitCode = () => {
+    editor.current?.focus();
+    setNotice('');
+    submit({ code: codeRef.current }).then((passed) => {
+      if (passed === false) setNotice(hi ? 'अभी सही नहीं है। code बदलकर फिर Submit कीजिए।' : 'Not right yet. Change the code and submit again.');
+    });
+  };
   const onEnter = useRef(null);
   onEnter.current = submitSelected;
   useEffect(() => {
@@ -430,6 +438,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
       setQuestions(0);
       chosen.current = null;
       setSelected(null);
+      setNotice('');
       setPhase('next');
     }, RESULT_MS);
     return () => clearTimeout(timer);
@@ -476,6 +485,7 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
             onChange={(e) => {
               codeRef.current = e.target.value;
               setCode(e.target.value);
+              setNotice('');
             }}
             onPaste={(e) => {
               e.preventDefault();
@@ -525,7 +535,14 @@ export default function Walkthrough({ lang, api, log, stream, camera, onDone }) 
               </button>
             )}
           </div>
-          {editing ? (step.cue ? <span className="cue">{step.cue}</span> : <span />) : (
+          {editing ? (
+            <div className="flex flex-col items-center gap-2">
+              {step.cue && <span className="cue">{step.cue}</span>}
+              <button type="button" onClick={submitCode} disabled={phase !== 'open' || paused} className="submit-answer">
+                {hi ? 'जवाब जमा करें' : 'Submit answer'}
+              </button>
+            </div>
+          ) : (
             <button type="button" onClick={submitSelected} disabled={!canSubmit} className="submit-answer">
               {checking ? (hi ? 'जाँच रहे हैं…' : 'Checking…') : (hi ? 'जवाब जमा करें' : 'Submit answer')}
             </button>
