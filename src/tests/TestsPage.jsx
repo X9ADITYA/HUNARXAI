@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Mic, Code2, Users } from 'lucide-react';
 import { isOral } from '../test-lab/steps';
 import LiveReplay from '../admin/LiveReplay';
+import Submitted from './Submitted';
+import NextInJob from './NextInJob';
 import FilterChips from '../components/FilterChips';
 import { Badge, RolePage, card, primary, secondary, testName, useAction } from '../hiring/common';
 import { DISCUSSION, TEACHING, liveStanding, skillGroups, talkStanding, testLink } from './logic';
@@ -68,9 +70,16 @@ function Tests({ call }) {
   const groups = skillGroups(catalog);
   const only = groups.filter((group) => group.id === skill);
   const tries = results.liveTests.filter((test) => test.state !== 'unfinished');
+  const latest = params.has('submitted') ? tries[0] : null; // newest first
+  const jobId = params.get('job');
   return (
     <div className="space-y-8">
       {problem}
+      {latest && (
+        <Submitted test={latest} name={testName(catalog, latest.testId)} badge={badges.find((b) => b.id === latest.testId)}
+          load={load} onClose={() => setParams({}, { replace: true })} />
+      )}
+      {latest && jobId && <NextInJob jobId={jobId} />}
       <p>Pass a test to earn its badge. <Link to="/student/jobs" className="font-bold text-[#2554E8] underline">Jobs</Link> show which badges you still need. <a href="#results" className="font-bold text-[#2554E8] underline">See my results</a></p>
       <FilterChips label="Skill" options={groups.map((group) => [group.id, group.title.en])} value={only.length ? skill : ''}
         onChange={(id) => setParams(id ? { skill: id } : {}, { replace: true })} />

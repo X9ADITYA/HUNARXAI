@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import DeviceCheck from './DeviceCheck';
 import Walkthrough from './Walkthrough';
 import OralWalk from './OralWalk';
@@ -8,8 +8,6 @@ import { isOral } from './steps';
 import { createLog, startRecording } from './recorder';
 import { startLiveTest } from './api';
 import { preload } from './voice';
-import NextInJob from '../tests/NextInJob';
-import { percentOf } from '../tests/logic';
 
 const storedLang = () => {
   try { return JSON.parse(localStorage.getItem('benchwork_v2_lang')) === 'hi' ? 'hi' : 'en'; } catch { return 'en'; }
@@ -22,7 +20,6 @@ export default function LiveTestPage() {
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState(false); // camera or microphone refused
   const [faceReader, setFaceReader] = useState(null);
-  const [outcome, setOutcome] = useState(null);
   const [api, setApi] = useState(null);
   const sent = useRef(0); // log entries the server already has
   const log = useRef(null);
@@ -30,12 +27,12 @@ export default function LiveTestPage() {
   const selfView = useRef(null);
   const keepReader = useCallback((reader) => setFaceReader(() => reader), []);
   const jobId = new URLSearchParams(window.location.search).get('job'); // taken for this job
+  const navigate = useNavigate();
   const oral = isOral(new URLSearchParams(window.location.search).get('test'));
   const [away, setAway] = useState(false); // not looking at the screen, in an oral test
   const hasMouse = oral || window.matchMedia('(pointer: fine)').matches;
 
   useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream]);
-  useEffect(() => () => outcome?.videoUrl && URL.revokeObjectURL(outcome.videoUrl), [outcome]);
   useEffect(() => {
     if (selfView.current) selfView.current.srcObject = stream;
   }, [stream, stage]);
@@ -160,22 +157,12 @@ export default function LiveTestPage() {
       // Stopping twice is safe: it returns the same pieces.
       const video = recording.current ? await recording.current.stop() : null;
       await flushLog();
-      const saved = await api.finish(video?.pieces ?? 0);
-      setOutcome({
-        ...saved,
-        videoUrl: video?.video.size ? URL.createObjectURL(video.video) : null,
-        events: log.current.entries,
-      });
-      setStage('done');
+      await api.finish(video?.pieces ?? 0);
+      // Back to the app: the Tests page shows this try, its score and the badge.
+      navigate(`/student/tests?submitted=1${jobId ? `&job=${encodeURIComponent(jobId)}` : ''}`, { replace: true });
     } catch (problem) {
       setError(`Your test is not saved yet: ${problem.message}`);
     }
-  };
-
-  const downloadLog = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(outcome.events, null, 1)], { type: 'application/json' }));
-    Object.assign(document.createElement('a'), { href: url, download: 'test-log.json' }).click();
-    URL.revokeObjectURL(url);
   };
 
   const hi = lang === 'hi';
@@ -247,36 +234,7 @@ export default function LiveTestPage() {
             </button>
           )}
         </div>
-      ) : (
-        <div className="space-y-4">
-          <h2 className="font-display text-2xl font-extrabold text-[#0B7A55]">{hi ? 'सबमिट हो गया' : 'Submitted'}</h2>
-          <h3 className="font-display text-xl font-extrabold">
-            Your score: {percentOf(outcome.results)}% · {outcome.results.filter((r) => r.passed).length} of {outcome.results.length} {oral ? 'answers right' : 'actions done in time'}
-          </h3>
-          <ul className="space-y-2">
-            {outcome.results.map((r) => (
-              <li key={r.id} className="rounded-xl border border-[#DDE5FA] p-3 text-sm">
-                <b>{oral ? (r.passed ? 'Right' : 'Not right') : r.passed ? 'Done' : 'Missed'}</b>{r.seconds !== null && ` · ${r.seconds}s`} · repeats {r.repeats}
-                <div>{r.prompt[lang]}</div>
-                {oral && <div className="mt-1 opacity-80">{hi ? 'आपने कहा' : 'You said'}: “{api.progress.heard[r.id] || '…'}”</div>}
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm">Checked and saved by the server. 3 of 4 passes the test. The automatic check of your recording takes a minute or two.</p>
-          {jobId && <NextInJob jobId={jobId} />}
-          <Link to="/student/tests" className="block font-bold text-[#2554E8] underline">See all tests and scores</Link>
-          {outcome.videoUrl && (
-            <>
-              <video src={outcome.videoUrl} controls className="w-80 rounded-xl bg-black" />
-              <p className="text-sm">Recording saved on the server: {(outcome.recording.bytes / 1024 / 1024).toFixed(2)} MB
-                {outcome.recording.missing > 0 && ` (${outcome.recording.missing} pieces did not arrive)`}</p>
-            </>
-          )}
-          <button type="button" onClick={downloadLog} className="min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8]">
-            Download screen log
-          </button>
-        </div>
-      )}
+      ) : null}
     </main>
   );
 }
