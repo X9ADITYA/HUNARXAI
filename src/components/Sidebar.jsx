@@ -64,6 +64,13 @@ export function Sidebar({
     { id: 'learning', label: t.navLearning, icon: BookOpen },
   ];
 
+  const mobileItems =
+    workspaceRole === 'student'
+      ? [...studentPrimary, ...studentAccount]
+      : workspaceRole === 'company'
+        ? companyPrimary
+        : reviewerPrimary;
+
   const renderGroup = (title, items) => (
     <div className="space-y-1">
       <p className="hidden md:block px-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6B79A8] dark:text-[#8495C7]">
@@ -138,9 +145,9 @@ export function Sidebar({
   return (
     <aside
       aria-label="Primary sidebar"
-      className="fixed inset-y-0 left-0 w-[64px] md:w-[244px] z-30 flex flex-col bg-white dark:bg-[#111A33] border-r border-[#DDE5FA] dark:border-[#233159] transition-[width] duration-200"
+      className="fixed inset-x-0 bottom-0 z-30 flex h-[68px] flex-col border-t border-[#DDE5FA] bg-white dark:border-[#233159] dark:bg-[#111A33] md:inset-y-0 md:left-0 md:right-auto md:h-auto md:w-[244px] md:border-r md:border-t-0"
     >
-      <div className="flex items-center justify-center md:justify-start px-2 md:px-5 h-[72px] border-b border-[#E5ECFC] dark:border-[#233159] shrink-0">
+      <div className="hidden md:flex items-center justify-start px-5 h-[72px] border-b border-[#E5ECFC] dark:border-[#233159] shrink-0">
         <button
           type="button"
           onClick={() =>
@@ -171,13 +178,13 @@ export function Sidebar({
 
       <nav
         aria-label="Sidebar Navigation"
-        className="flex-1 overflow-y-auto clean-scroll px-2 md:px-3.5 py-5 space-y-6"
+        className="hidden md:block flex-1 overflow-y-auto clean-scroll px-3.5 py-5 space-y-6"
       >
         {workspaceRole === 'student' && (
           <>
             {renderGroup(t.workspaceLabel, studentPrimary)}
             <div className="border-t border-[#E8EEFC] dark:border-[#233159] pt-5">
-              {renderGroup('My Blind ID · C-104', studentAccount)}
+              {renderGroup(t.accountLabel, studentAccount)}
             </div>
           </>
         )}
@@ -211,7 +218,42 @@ export function Sidebar({
         )}
       </nav>
 
-      <div className="border-t border-[#E5ECFC] dark:border-[#233159] p-2 md:p-3 space-y-2 shrink-0">
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden flex h-full items-center gap-1 overflow-x-auto clean-scroll px-2"
+      >
+        {mobileItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeView === item.id;
+          const count = item.count;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectView(item.id)}
+              aria-current={active ? 'page' : undefined}
+              aria-label={item.label}
+              className={`relative flex h-[56px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[10px] font-semibold transition-colors ${
+                active
+                  ? 'bg-[#EEF3FF] text-[#2554E8] dark:bg-[#1E2E5E] dark:text-[#92B4FF]'
+                  : 'text-[#475586] hover:bg-[#F4F7FF] dark:text-[#A8B7E3] dark:hover:bg-[#1C2A50]'
+              }`}
+            >
+              <span className="relative">
+                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                {typeof count === 'number' && count > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F96432] px-1 text-[9px] font-bold text-white">
+                    {count}
+                  </span>
+                )}
+              </span>
+              <span className="max-w-[76px] truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="hidden md:block border-t border-[#E5ECFC] dark:border-[#233159] p-3 space-y-2 shrink-0">
         <button
           type="button"
           onClick={onToggleTheme}

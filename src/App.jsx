@@ -558,7 +558,7 @@ export default function App() {
         pendingFlagsCount={3}
       />
 
-      <div className="pl-[64px] md:pl-[244px] flex flex-col min-h-screen min-w-0 transition-[padding] duration-200">
+      <div className="pl-0 md:pl-[244px] flex flex-col min-h-screen min-w-0 transition-[padding] duration-200">
         <TopWorkspaceBar
           activeView={activeView}
           activeCategory={activeCategory}
@@ -594,11 +594,11 @@ export default function App() {
           }}
         />
 
-        <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-8 lg:px-10 pt-6 sm:pt-8">
+        <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 pb-24 pt-6 sm:px-8 sm:pt-8 md:pb-0 lg:px-10">
           {renderMainContent()}
         </main>
 
-        <footer className="border-t border-[#DDE5FA] dark:border-[#24325B] bg-white dark:bg-[#111A33] mt-auto">
+        <footer className="mb-[68px] border-t border-[#DDE5FA] bg-white dark:border-[#24325B] dark:bg-[#111A33] mt-auto md:mb-0">
           <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-semibold text-[#5C6994] dark:text-[#96A7DA]">
             <p>
               <strong className="text-[#1B2559] dark:text-white">HunarX · Proof Over Pedigree</strong> — FH-4 (GDG DIT × Incursion 2027 · The Painsparc Company)

@@ -313,7 +313,7 @@ export function ExploreFeed({
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] font-semibold text-[#D6E3FF]">
               <span className="inline-flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-[#FDE047]" />
-                Identity hidden until accept
+                {t.identityHiddenLabel}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Wifi className="w-3.5 h-3.5 text-[#6EE7B7]" />
