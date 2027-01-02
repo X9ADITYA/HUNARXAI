@@ -10,19 +10,23 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "login_throttles",
-        sa.Column("client_key", sa.String(), primary_key=True),
-        sa.Column("window_started_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("attempts", sa.Integer(), nullable=False),
-        schema="app",
-    )
-    op.create_table(
-        "worker_heartbeats",
-        sa.Column("id", sa.String(), primary_key=True),
-        sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=False),
-        schema="app",
-    )
+    # 0001 builds the current models, so a new database already has these.
+    tables = sa.inspect(op.get_bind()).get_table_names(schema="app")
+    if "login_throttles" not in tables:
+        op.create_table(
+            "login_throttles",
+            sa.Column("client_key", sa.String(), primary_key=True),
+            sa.Column("window_started_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("attempts", sa.Integer(), nullable=False),
+            schema="app",
+        )
+    if "worker_heartbeats" not in tables:
+        op.create_table(
+            "worker_heartbeats",
+            sa.Column("id", sa.String(), primary_key=True),
+            sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=False),
+            schema="app",
+        )
 
 
 def downgrade() -> None:

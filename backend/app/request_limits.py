@@ -15,7 +15,13 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        max_size = 101 * 1024 if scope["path"].endswith("/snapshot") else 1024 * 1024
+        max_size = 1024 * 1024
+        if scope["path"].endswith("/snapshot"):
+            max_size = 101 * 1024
+        elif scope["path"] == "/api/hiring/profile/resume":
+            max_size = 2 * 1024 * 1024
+        elif scope["path"].startswith("/api/teach/") and scope["path"].endswith(("/doubt", "/answer")):
+            max_size = 3 * 1024 * 1024  # up to 2 MB of speech and the typed text
         headers = dict(scope.get("headers", []))
         content_length = headers.get(b"content-length")
         if content_length is not None:
