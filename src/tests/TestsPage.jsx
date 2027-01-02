@@ -248,7 +248,7 @@ function Previous({ tries, results, catalog, call, onChanged, t }) {
           </article>
         ) : (
           <article key={talk.sessionId} className={`${card} flex flex-wrap items-center justify-between gap-2`}>
-            <Summary title={`Group discussion: ${talk.subjects.map((s) => s.en).join(' + ')}`} at={talk.takenAt} state={talkStanding([talk]).state} />
+            <Summary title={`Old group session: ${talk.subjects.map((s) => s.en).join(' + ')}`} at={talk.takenAt} state={talkStanding([talk]).state} />
             <span className="flex items-center gap-4">
               <Link to={`/student/peer/${talk.sessionId}`} className="font-bold text-[#2554E8] underline">See report</Link>
               <Score value={talk.score} />

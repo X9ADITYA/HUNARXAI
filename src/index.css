@@ -96,6 +96,21 @@
   }
 }
 
+/* The light palette of the cards, buttons and chips, in dark mode. An element with its own dark: color keeps it. */
+.dark { color-scheme: dark; }
+.dark :is(.bg-white, .bg-\[\#F4F7FF\]):not([class*="dark:bg-"]) { background-color: #141E3A; }
+.dark :is(.bg-\[\#EBF1FF\], .bg-\[\#EEF3FF\], .bg-\[\#EEF2FF\], .hover\:bg-\[\#EBF1FF\]:hover) { background-color: #1F2D57; }
+.dark .bg-\[\#DDE5FA\] { background-color: #2A3C6E; }
+.dark :is(.bg-\[\#E6F8F0\], .bg-\[\#E2F7EE\]) { background-color: #10392F; }
+.dark :is(.bg-\[\#FFF7DF\], .bg-\[\#FFF3DC\]) { background-color: #3D3111; }
+.dark :is(.border-\[\#DDE5FA\], .border-\[\#C9D5F5\]):not([class*="dark:border-"]) { border-color: #2A3C6E; }
+.dark .text-\[\#1B2559\]:not([class*="dark:text-"]) { color: #E8EDFF; }
+.dark :is(.text-\[\#475586\], .text-\[\#34406B\]):not([class*="dark:text-"]) { color: #B9C5EB; }
+.dark :is(.text-\[\#2554E8\], .text-\[\#1B3FB8\]):not([class*="dark:text-"]) { color: #89AEFF; }
+.dark .text-\[\#0B7A55\] { color: #4ADE9F; }
+.dark .text-\[\#D94618\] { color: #FF9572; }
+.dark :is(.text-\[\#7A5700\], .text-\[\#8A5A00\]) { color: #FFD27A; }
+
 .clean-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;

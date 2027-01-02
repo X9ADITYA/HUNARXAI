@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mayRecheck, visibleStudents, type StudentRow } from './logic';
 
 const student = (candidateCode: string, more: Partial<StudentRow> = {}): StudentRow =>
-  ({ candidateCode, attempts: 0, liveTests: 0, peerSessions: 0, passed: 0, needsReview: 0, lastActiveAt: null, analysed: false, score: null, ...more });
+  ({ candidateCode, attempts: 0, liveTests: 0, lessons: 0, peerSessions: 0, passed: 0, needsReview: 0, lastActiveAt: null, analysed: false, score: null, ...more });
 const all = [
   student('C-IDLE'),
   student('C-OLD', { liveTests: 1, analysed: true, score: 40, lastActiveAt: '2026-12-01T10:00:00Z' }),

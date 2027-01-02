@@ -4,10 +4,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import event, select
 
-from app import admin, live_test
+from app import admin, live_test, teach
 from app.clock import utc_now
 from app.integrity_client import IntegrityUnavailable
-from app.models import Attempt, LiveTest, PeerGroup, Score, User
+from app.models import Attempt, LiveTest, PeerGroup, Score, TeachSession, User
 from app.seed import PEOPLE
 from tests.test_peer import world  # noqa: F401
 from tests.test_postgres_prompt2 import TEST_DATABASE_URL, postgres_client  # noqa: F401
@@ -55,6 +55,17 @@ class Admin:
             db.commit()
         return test_id
 
+    def lesson(self, number, status="ready"):
+        said = {"heard": "this adds every number in the list and then divides by the count"}
+        with self.sessions() as db:
+            db.add(TeachSession(
+                id=f"teach_{number:032x}", user_id="student-a", topic_id="py-average", lang="en", status=status,
+                steps={str(n): said for n in (1, 2, 3)}, created_at=utc_now(), report={"score": 85, "explained": ["the sum"], "mistakes": [], "missed": []},
+                events=[{"t": 0, "type": "step", "data": {"n": 1, "phase": "teach"}}, {"t": 2000, "type": "run", "data": {"output": "4.0"}}],
+            ))
+            db.commit()
+        return f"teach_{number:032x}"
+
     def attempt(self, number, status, total=None):
         with self.sessions() as db:
             db.add(Attempt(id=f"att_{number}", user_id="student-a", role_id="data-analyst", number=number, attempts_left=0, status=status,
@@ -99,8 +110,9 @@ def peer_session(panel):
 
 def test_only_a_reviewer_may_look_or_recheck(panel):
     test_id = panel.live_test(1)
+    lesson_id = panel.lesson(1)
     for who, expected in (("student-a", 403), ("employer-1", 403)):
-        for path in ("students", f"students/{CODE}", f"live-tests/{test_id}/recording", f"live-tests/{test_id}/replay"):
+        for path in ("students", f"students/{CODE}", f"live-tests/{test_id}/recording", f"live-tests/{test_id}/replay", f"lessons/{lesson_id}/recording"):
             assert panel.get(path, who).status_code == expected
         for path in (f"live-tests/{test_id}/recheck", f"peer-sessions/peer_{'0' * 32}/students/{CODE}/recheck"):
             assert panel.post(path, who).status_code == expected
@@ -118,6 +130,8 @@ def test_the_list_counts_each_kind_of_work(panel):
     panel.live_test(4, "requested")
     panel.live_test(5, "clear", passed=2)
     panel.live_test(6, None)
+    panel.lesson(1)
+    panel.lesson(2, "open")
     panel.world.session(["student-a", "student-b"])
     reply = panel.get("students")
     assert reply.headers["cache-control"] == "no-store"
@@ -125,9 +139,9 @@ def test_the_list_counts_each_kind_of_work(panel):
     assert set(rows) == {person[1] for person in PEOPLE}
     last = rows[CODE].pop("lastActiveAt")
     assert last.endswith("Z")
-    assert rows[CODE] == {"candidateCode": CODE, "attempts": 3, "liveTests": 6, "peerSessions": 1, "passed": 3, "needsReview": 2, "analysed": False, "score": None}
+    assert rows[CODE] == {"candidateCode": CODE, "attempts": 3, "liveTests": 6, "lessons": 2, "peerSessions": 1, "passed": 3, "needsReview": 2, "analysed": False, "score": None}
     assert rows["C-2B4N"]["peerSessions"] == 1
-    assert rows["C-8M9P"] == {"candidateCode": "C-8M9P", "attempts": 0, "liveTests": 0, "peerSessions": 0, "passed": 0, "needsReview": 0, "lastActiveAt": None, "analysed": False, "score": None}
+    assert rows["C-8M9P"] == {"candidateCode": "C-8M9P", "attempts": 0, "liveTests": 0, "lessons": 0, "peerSessions": 0, "passed": 0, "needsReview": 0, "lastActiveAt": None, "analysed": False, "score": None}
 
 
 def test_the_list_asks_the_database_the_same_number_of_times_for_any_number_of_students(panel):
@@ -174,6 +188,7 @@ def test_no_identity_and_no_hidden_data_leaves(panel):
     panel.attempt(1, "passed", 74)
     test_id = panel.live_test(1, "clear")
     session_id = peer_session(panel)
+    panel.lesson(1)
     panel.get(f"students/{CODE}")  # makes the report
     replies = [panel.get("students"), panel.get(f"live-tests/{test_id}/replay"), panel.get(f"students/{CODE}"), panel.recheck(test_id),
                panel.post(f"peer-sessions/{session_id}/students/{CODE}/recheck")]
@@ -200,6 +215,23 @@ def test_the_recording_plays_whatever_the_review_says_and_can_be_searched(panel)
     assert (part.status_code, part.content, part.headers["content-range"]) == (206, b"234", "bytes 2-4/10")
     assert panel.get(f"students/{CODE}").json()["liveTests"][0]["hasRecording"] is True
     assert panel.get("live-tests/live_x/recording").status_code == 422
+
+
+def test_a_lesson_shows_what_the_student_did_and_its_recording(panel):
+    lesson_id = panel.lesson(1)
+    path = f"lessons/{lesson_id}/recording"
+    assert panel.get(path).status_code == 404
+    file = teach.recording_file(lesson_id)
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"film")
+    lesson = panel.get(f"students/{CODE}").json()["lessons"][0]
+    assert (lesson["title"], lesson["status"], lesson["taught"], lesson["report"]["score"], lesson["hasRecording"]) == ("Average of a list", "ready", True, 85, True)
+    assert lesson["steps"][0]["heard"].startswith("this adds") and lesson["steps"][0]["actions"] == "2s ran the code, output: 4.0"
+    assert lesson["steps"][1]["actions"] == lesson["steps"][0]["answerActions"] == ""
+    film = panel.get(path)
+    assert (film.content, film.headers["content-type"], film.headers["cache-control"]) == (b"film", "video/webm", "no-store")
+    assert panel.get("students/C-2B4N").json()["lessons"] == []
+    assert panel.get("lessons/teach_x/recording").status_code == 422
 
 
 def test_a_recheck_replaces_the_result_but_not_the_score(panel):

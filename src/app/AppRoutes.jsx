@@ -90,8 +90,9 @@ const pathTitles = [
 export const appRoutes = [
   { path: '/', element: <Navigate to="/student" replace /> },
   { path: '/student/invites', element: <Navigate to="/student/applications" replace /> },
+  { path: '/student/peer', element: <Navigate to="/student/tests" replace /> }, // group sessions became Teach the AI
   // One app with the menu beside each page (see PAGES in App.jsx). It stays mounted between them.
-  ...['/student', '/student/tests', '/student/jobs', '/student/applications', '/student/learn', '/student/profile', '/student/peer'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
+  ...['/student', '/student/tests', '/student/jobs', '/student/applications', '/student/learn', '/student/profile'].map((path) => ({ path, element: pageElement('Student home', ExistingStudentApp, {}, RouteErrorBoundary) })),
   { path: '/employer', element: pageElement('Employer jobs', EmployerPage) },
   { path: '/reviewer', element: pageElement('Reviewer queue', ReviewerPage) },
   { path: '/login', element: pageElement('Login', LoginPage) },
