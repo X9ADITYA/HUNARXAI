@@ -4,10 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { hostedBackend } from './hosted-backend.ts';
 
 export default defineConfig(() => {
   return {
     plugins: [
+      hostedBackend(),
       react(),
       tailwindcss(),
       VitePWA({
