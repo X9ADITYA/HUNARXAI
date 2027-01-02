@@ -2,6 +2,22 @@
 
 This repository contains the shared contracts and owner-specific applications.
 
+## Run it without API keys
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and sign in with Google or email. With no `.env`, the
+page uses the online backend, which holds the AI keys. Tests you take there are
+saved online, like on the website.
+
+To run your own backend and integrity service, copy `.env.example` to `.env`, set
+`VITE_API_URL=http://localhost:8000` and add your own keys.
+
+Never commit `.env` or a key: this repository is public.
+
 ## Run separately
 
 ### Frontend
