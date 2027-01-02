@@ -13,9 +13,11 @@ import {
   Database,
   Layers3,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Badge, card, jobLine, primary, request, secondary, useAction } from '../hiring/common';
+import { Badge, card, jobCardGrid, jobLine, primary, request, secondary, useAction } from '../hiring/common';
 import { nextOnHome, skillGroups, testLink } from '../tests/logic';
 
 const go = `${primary} inline-flex items-center gap-2 transition-colors hover:bg-[#1B3FB8]`;
@@ -34,12 +36,50 @@ export default function HomePage({ session, t, lang }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 pb-10">
-      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-br from-[#17339C] via-[#2554E8] to-[#637DEA] px-5 py-8 text-white shadow-[0_20px_44px_-18px_rgba(37,84,232,0.45)] sm:px-9 sm:py-10">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full border-[28px] border-white/10" />
-        <div className="relative max-w-2xl">
+      <HeroBanner session={session} t={t} />
+      <Skills groups={skillGroups([])} t={t} lang={lang} />
+    </div>
+  );
+}
+
+function HeroBanner({ session, identity, t }) {
+  const isStudent = session?.user.type === 'student';
+  const [muted, setMuted] = useState(true);
+
+  return (
+    <section className="relative isolate min-h-[420px] overflow-hidden rounded-[28px] bg-[#111B39] text-white shadow-[0_20px_44px_-18px_rgba(37,84,232,0.3)] sm:min-h-[460px]">
+      <video
+        className="absolute inset-0 h-full w-full object-contain object-right"
+        src="/videos/hunarx-home-banner.mp4"
+        style={{
+          maskImage: 'linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.05) 12%, rgba(0, 0, 0, 0.18) 22%, rgba(0, 0, 0, 0.48) 34%, rgba(0, 0, 0, 0.82) 42%, black 47%)',
+          WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.05) 12%, rgba(0, 0, 0, 0.18) 22%, rgba(0, 0, 0, 0.48) 34%, rgba(0, 0, 0, 0.82) 42%, black 47%)',
+        }}
+        autoPlay
+        loop
+        muted={muted}
+        playsInline
+        preload="auto"
+        aria-label={t.bannerVideoLabel}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111B39]/40 via-transparent to-[#111B39]/20"
+      />
+      <button
+        type="button"
+        onClick={() => setMuted((wasMuted) => !wasMuted)}
+        aria-label={muted ? t.unmuteVideo : t.muteVideo}
+        className="absolute bottom-4 right-4 z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/30 bg-[#111B39]/80 px-4 text-sm font-bold text-white shadow-lg backdrop-blur transition-colors hover:bg-[#111B39]"
+      >
+        {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+        {muted ? t.unmuteVideo : t.muteVideo}
+      </button>
+      <div className="relative z-10 flex min-h-[420px] items-center px-6 py-10 sm:min-h-[460px] sm:px-10 lg:px-14">
+        <div className="max-w-2xl lg:max-w-[42%]">
           <p className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-[#FDE047]">
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {t.brandTagline}
+            {isStudent ? `${t.hello}, ${identity}!` : t.brandTagline}
           </p>
           <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-balance sm:text-4xl">
             {t.heroTitle}
@@ -47,69 +87,31 @@ export default function HomePage({ session, t, lang }) {
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#E6EEFF] sm:text-base">
             {t.heroSubtitle}
           </p>
-          {session && <p className="mt-3 font-bold">{t.otherAccount}</p>}
+          {session && !isStudent && <p className="mt-3 font-bold">{t.otherAccount}</p>}
           <div className="mt-6 flex flex-wrap gap-3">
-            {session ? (
-              <Link to={session.user.type === 'employer' ? '/employer' : '/reviewer'} className={go}>
-                {t.openMyPage}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+            {isStudent ? (
+              <Link to="/student/tests" className={`${go} min-h-12 bg-[#F96432] hover:bg-[#D94B1C]`}>
+                {t.seeTests}<ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
-              <Link to="/login" className={go}>
-                {t.signIn}<ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              <>
+                {session ? (
+                  <Link to={session.user.type === 'employer' ? '/employer' : '/reviewer'} className={go}>
+                    {t.openMyPage}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link to="/login" className={go}>
+                    {t.signIn}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
+                <Link to="/student/tests" className={`${secondary} inline-flex items-center gap-2 border-white/50 bg-white/10 text-white hover:bg-white/20`}>
+                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                  {t.seeTests}
+                </Link>
+              </>
             )}
-            <Link to="/student/tests" className={`${secondary} inline-flex items-center gap-2 border-white/50 bg-white/10 text-white hover:bg-white/20`}>
-              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-              {t.seeTests}
-            </Link>
           </div>
         </div>
-      </section>
-      <Skills groups={skillGroups([])} t={t} lang={lang} />
-    </div>
-  );
-}
-
-function StudentHero({ identity, t }) {
-  const steps = [
-    { label: t.navTests, Icon: ClipboardCheck },
-    { label: t.myBadges, Icon: Award },
-    { label: t.navJobs, Icon: Briefcase },
-  ];
-
-  return (
-    <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-br from-[#17339C] via-[#2554E8] to-[#637DEA] px-5 py-7 text-white shadow-[0_20px_44px_-18px_rgba(37,84,232,0.45)] sm:px-9 sm:py-9">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full border-[28px] border-white/10" />
-      <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1.3fr)_minmax(220px,0.7fr)]">
-        <div>
-          <p className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-[#FDE047]">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {t.hello}, {identity}
-          </p>
-          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-balance sm:text-4xl">
-            {t.heroTitle}
-          </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#E6EEFF] sm:text-base">
-            {t.heroSubtitle}
-          </p>
-          <Link to="/student/tests" className={`${go} mt-6 min-h-12 bg-[#F96432] hover:bg-[#D94B1C]`}>
-            {t.seeTests}<ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-
-        <ol className="hidden rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-sm sm:block">
-          {steps.map(({ label, Icon }, index) => (
-            <li key={label} className="flex items-center gap-3 py-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                <Icon className="h-4 w-4 text-[#FDE047]" aria-hidden="true" />
-              </span>
-              <span className="text-sm font-bold">{label}</span>
-              {index < steps.length - 1 && (
-                <ArrowRight className="ml-auto h-4 w-4 text-white/60" aria-hidden="true" />
-              )}
-            </li>
-          ))}
-        </ol>
       </div>
     </section>
   );
@@ -131,7 +133,7 @@ function Mine({ session, t, lang }) {
   if (!data) {
     return (
       <div className="mx-auto max-w-6xl space-y-5 pb-10">
-        <StudentHero identity={identity} t={t} />
+        <HeroBanner session={session} identity={identity} t={t} />
         <div className={`${card} flex items-center gap-3`} role={error ? 'alert' : 'status'} aria-busy={!error}>
           <span className="h-2.5 w-2.5 rounded-full bg-[#2554E8]" aria-hidden="true" />
           <span className="font-semibold">{error || 'Loading your home page…'}</span>
@@ -146,7 +148,7 @@ function Mine({ session, t, lang }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-7 pb-10">
-      <StudentHero identity={identity} t={t} />
+      <HeroBanner session={session} identity={identity} t={t} />
       <Next step={nextOnHome(data.jobs, data.invites, data.states)} t={t} />
 
       <section className="space-y-3" aria-labelledby="badges-heading">
@@ -197,6 +199,7 @@ function Mine({ session, t, lang }) {
               <li key={job.id}>
                 <Link
                   to={`/student/jobs?job=${encodeURIComponent(job.id)}`}
+                  style={jobCardGrid}
                   className={`${card} group flex h-full flex-col gap-4 p-5 transition-all hover:-translate-y-0.5 hover:border-[#9DB1F4] hover:shadow-[0_14px_28px_-14px_rgba(37,84,232,0.28)]`}
                 >
                   <div className="flex items-start gap-3">

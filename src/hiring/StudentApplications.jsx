@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { applicationState } from '../tests/logic';
-import { RolePage, card, jobLine, primary, secondary, useAction } from './common';
+import { RolePage, card, jobCardGrid, jobLine, primary, secondary, useAction } from './common';
 
 const STATE = {
   applied: 'Applied. The employer can see your code and results.',
@@ -43,7 +43,11 @@ function Applications({ call }) {
       {data?.jobs.map((job) => {
         const { state, invite } = applicationState(job, data.invites);
         return (
-          <article key={job.id} className={`${card} space-y-2 ${state === 'pending' ? 'ring-2 ring-[#2554E8]' : ''}`}>
+          <article
+            key={job.id}
+            style={jobCardGrid}
+            className={`${card} space-y-2 ${state === 'pending' ? 'ring-2 ring-[#2554E8]' : ''}`}
+          >
             <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>
             <p className="text-sm">{jobLine(job)}</p>
             <p className="font-bold text-[#0B7A55]">{STATE[state] ?? state}</p>

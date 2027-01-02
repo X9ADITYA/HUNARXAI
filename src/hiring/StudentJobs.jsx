@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TEACH_BADGE, jobFirst, nextStep, testLink } from '../tests/logic';
-import { Badge, RolePage, card, jobLine, primary, testName, useAction } from './common';
+import { Badge, RolePage, card, jobCardGrid, jobLine, primary, testName, useAction } from './common';
 
 const STATE = { passed: 'Earned', checking: 'Being checked', not_passed: 'Not earned yet' };
 
@@ -57,7 +57,10 @@ function JobCard({ job, data, busy, marked, onApply }) {
   const step = nextStep(job);
   const held = job.badges.filter((id) => job.states[id] === 'passed').length;
   return (
-    <article className={`${card} space-y-3 ${marked ? 'ring-2 ring-[#2554E8]' : ''}`}>
+    <article
+      style={jobCardGrid}
+      className={`${card} space-y-3 transition-shadow hover:border-[#9DB1F4] hover:shadow-[0_12px_28px_-16px_rgba(37,84,232,0.3)] ${marked ? 'ring-2 ring-[#2554E8]' : ''}`}
+    >
       <div>
         <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>
         <p className="text-sm">{jobLine(job)}</p>

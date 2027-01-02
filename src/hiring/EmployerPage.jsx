@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Candidates from './Candidates';
 import Notifications from './Notifications';
-import { Badge, RolePage, WORK_TYPES, card, field, jobLine, primary, secondary, useAction } from './common';
+import { Badge, RolePage, WORK_TYPES, card, field, jobCardGrid, jobLine, primary, secondary, useAction } from './common';
 
 const EMPTY = { title: '', company: '', description: '', location: '', workType: 'full_time', pay: '' };
 
@@ -53,7 +53,7 @@ function Employer({ call }) {
         <button type="button" onClick={() => setPosting(true)} className={primary}>Post a job</button>
       )}
       {jobs.map((job) => (
-        <article key={job.id} id={job.id} className={`${card} scroll-mt-4 space-y-3`}>
+        <article key={job.id} id={job.id} style={jobCardGrid} className={`${card} scroll-mt-4 space-y-3`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-extrabold">{job.title} · {job.company}{!job.open && ' (closed)'}</h2>

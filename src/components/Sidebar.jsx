@@ -45,10 +45,10 @@ export function Sidebar({ current, t, darkMode, onToggleTheme, user }) {
             title={t[label]}
             aria-label={t[label]}
             aria-current={current === to ? 'page' : undefined}
-            className={`flex min-h-11 items-center justify-center gap-2.5 rounded-xl text-[13.5px] font-semibold transition-colors md:justify-start md:px-3 ${
+            className={`flex min-h-12 items-center justify-center gap-2.5 rounded-xl border-l-4 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96432] md:justify-start md:px-3 ${
               current === to
-                ? 'bg-[#2554E8] text-white'
-                : 'text-[#34406B] hover:bg-[#ECF1FF] dark:text-[#B9C5EB] dark:hover:bg-[#1D2B52]'
+                ? 'border-l-[#F96432] bg-[#2554E8] text-white shadow-[0_8px_18px_-10px_rgba(37,84,232,0.75)]'
+                : 'border-l-transparent text-[#34406B] hover:bg-[#ECF1FF] hover:text-[#1B2559] dark:text-[#B9C5EB] dark:hover:bg-[#1D2B52] dark:hover:text-white'
             }`}
           >
             <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
@@ -67,9 +67,9 @@ export function Sidebar({ current, t, darkMode, onToggleTheme, user }) {
             to={to}
             aria-label={t[label]}
             aria-current={current === to ? 'page' : undefined}
-            className={`flex h-[56px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[10px] font-semibold ${
+            className={`flex h-[56px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[10px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96432] ${
               current === to
-                ? 'bg-[#EEF3FF] text-[#2554E8] dark:bg-[#1E2E5E] dark:text-[#92B4FF]'
+                ? 'bg-[#2554E8] text-white shadow-[0_6px_14px_-8px_rgba(37,84,232,0.8)]'
                 : 'text-[#475586] hover:bg-[#F4F7FF] dark:text-[#A8B7E3] dark:hover:bg-[#1C2A50]'
             }`}
           >

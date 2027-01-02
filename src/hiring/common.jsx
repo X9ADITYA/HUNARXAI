@@ -23,6 +23,10 @@ export async function request(token, path, body, method = body === undefined ? '
 }
 
 export const card = 'rounded-2xl border border-[#DDE5FA] bg-white p-4 text-[#1B2559]';
+export const jobCardGrid = {
+  backgroundImage: 'linear-gradient(rgba(37, 84, 232, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(37, 84, 232, 0.045) 1px, transparent 1px)',
+  backgroundSize: '24px 24px',
+};
 export const primary = 'min-h-11 rounded-xl bg-[#2554E8] px-4 font-bold text-white disabled:opacity-40';
 export const secondary = 'min-h-11 rounded-xl border border-[#2554E8] px-4 font-bold text-[#2554E8] disabled:opacity-40';
 export const field = 'min-h-11 w-full rounded-xl border border-[#C9D5F5] bg-white px-3 text-[#1B2559]';
